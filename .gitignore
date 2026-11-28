@@ -1,0 +1,47 @@
+node_modules/
+dist/
+release/
+.tmp/
+.data/
+*.log
+.DS_Store
+
+__pycache__/
+*.pyc
+
+.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.npmrc
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
+*credentials*.json
+service-account*.json
+*.tfvars
+*.tfvars.json
+*.tfbackend
+backend.hcl
+
+# Generated reports and caches
+coverage/
+*.tsbuildinfo
+
+# Downloaded environments and model weights
+.venv/
+venv/
+*.gguf
+*.safetensors
+*.onnx
+*.ckpt
+*.pt
+*.pth

@@ -1,0 +1,1099 @@
+import LibrarySelect from "./LibrarySelect";
+import { useEffect, useRef, useState } from "react";
+import {
+  Search,
+  RefreshCw,
+  Download,
+  HardDrive,
+  X,
+  ExternalLink,
+  Pause,
+  Play,
+  Check,
+  Code2,
+  ImageIcon,
+  Film,
+  Layers,
+} from "lucide-react";
+import { api, post, setToken, type Model } from "./api";
+const bytes = (n: number) =>
+  n >= 1024 ** 3
+    ? `${(n / 1024 ** 3).toFixed(1)} GB`
+    : `${Math.ceil(n / 1024 ** 2)} MB`;
+const host = (command: string, data: object = {}) =>
+  window.crackedcodeWorkbench?.post({ command, ...data });
+function MediaRequirements({ requirements }: { requirements: any[] }) {
+  return (
+    <dl className="library-requirements">
+      {requirements?.map((r) => (
+        <div key={r.id} data-status={r.status}>
+          <dt>
+            {r.label}
+            <span>
+              {
+                (
+                  {
+                    met: "Ready",
+                    missing: "Install needed",
+                    blocked: "Unavailable",
+                    unknown: "Unverified",
+                  } as Record<string, string>
+                )[r.status]
+              }
+            </span>
+          </dt>
+          <dd>{r.detail}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+export default function ModelLibrary() {
+  const [tab, setTab] = useState("installed"),
+    [refreshVersion, setRefreshVersion] = useState(0),
+    [models, setModels] = useState<Model[]>([]),
+    [active, setActive] = useState(""),
+    [loading, setLoading] = useState(""),
+    [jobs, setJobs] = useState<any[]>([]),
+    [legacy, setLegacy] = useState<any[]>([]),
+    [packs, setPacks] = useState<any[]>([]),
+    [offline, setOffline] = useState(false),
+    [error, setError] = useState(""),
+    [pending, setPending] = useState("");
+  const [task, setTask] = useState("coding");
+  const [installedType, setInstalledType] = useState("all");
+  const [mediaDetail, setMediaDetail] = useState<any>(null),
+    [mediaVariant, setMediaVariant] = useState("");
+  const [installedQuery, setInstalledQuery] = useState("");
+  const [query, setQuery] = useState(""),
+    [format, setFormat] = useState("all"),
+    [sort, setSort] = useState("latest"),
+    [results, setResults] = useState<any[]>([]),
+    [fetching, setFetching] = useState(false),
+    [fetched, setFetched] = useState(0),
+    [cached, setCached] = useState(false),
+    [fit, setFit] = useState("all"),
+    [limit, setLimit] = useState(24),
+    [coverage, setCoverage] = useState<any>(null);
+  const [repo, setRepo] = useState<any>(null),
+    [variant, setVariant] = useState(""),
+    [projector, setProjector] = useState(""),
+    [kind, setKind] = useState("GGUF"),
+    [plan, setPlan] = useState<any>(null);
+  const searchId = useRef(0),
+    planId = useRef(0);
+  async function refresh() {
+    const [m, j, n, boot] = await Promise.all([
+      api("/models"),
+      api("/model-library/jobs"),
+      api("/media/native/status"),
+      api("/bootstrap"),
+    ]);
+    setOffline(boot.offline);
+    setModels(m.models);
+    setActive(m.active?.id || "");
+    setLoading(m.loading || "");
+    setJobs(j.jobs);
+    setLegacy(m.downloads || []);
+    setPacks(n.packs?.filter((p: any) => !p.hidden) || []);
+  }
+  useEffect(() => {
+    let live = true;
+    const start = async () => {
+      try {
+        const b = await api("/bootstrap");
+        setToken(b.clientToken);
+        setOffline(b.offline);
+        await refresh();
+
+        host("ready-ui");
+      } catch (e) {
+        if (live) setError((e as Error).message);
+      }
+    };
+    start();
+    const timer = setInterval(() => {
+      if (!document.hidden) refresh().catch((e) => setError(e.message));
+    }, 2500);
+    const focus = () => {
+      if (!document.hidden) refresh().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", focus);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", focus);
+    };
+  }, []);
+  useEffect(() => {
+    if (tab !== "discover" || !mediaDetail) return;
+    let live = true,
+      busy = false;
+    const timer = setInterval(async () => {
+      if (document.hidden || busy) return;
+      busy = true;
+      try {
+        const next = await post("/model-library/media/repository", {
+          repo: mediaDetail.repo,
+          revision: mediaDetail.revision,
+          task: mediaDetail.task,
+        });
+        if (live) setMediaDetail(next);
+      } catch (e) {
+        if (live) setError((e as Error).message);
+      } finally {
+        busy = false;
+      }
+    }, 3000);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [tab, mediaDetail?.repo, mediaDetail?.revision, mediaDetail?.task]);
+  useEffect(() => {
+    if (tab !== "discover") return;
+    const id = ++searchId.current;
+    const timer = setTimeout(async () => {
+      setFetching(true);
+      setError("");
+      try {
+        const q = query
+          .trim()
+          .replace(/^https:\/\/huggingface\.co\//, "")
+          .replace(/\/$/, "");
+        const d = await api(
+          "/model-library/search?" +
+            new URLSearchParams({
+              q,
+              task,
+              format,
+              sort,
+              fresh: refreshVersion ? "1" : "0",
+              fit,
+              limit: String(limit),
+            }),
+        );
+        if (id !== searchId.current) return;
+        const entries = d.entries;
+        if (
+          task === "coding" &&
+          fit === "all" &&
+          /^[\w.-]+\/[\w.-]+$/.test(q) &&
+          !entries.some((m: any) => m.repo === q)
+        )
+          entries.unshift({
+            repo: q,
+            format: format === "MLX" ? "MLX" : "GGUF",
+          });
+        setResults(entries);
+        setCoverage(d);
+        setFetched(d.fetchedAt);
+        setCached(d.cached);
+        if (d.errors?.length) setError(d.errors.join("; "));
+      } catch (e) {
+        if (id === searchId.current) {
+          setResults([]);
+          setError((e as Error).message);
+        }
+      } finally {
+        if (id === searchId.current) setFetching(false);
+      }
+    }, 350);
+    return () => {
+      clearTimeout(timer);
+      searchId.current++;
+    };
+  }, [tab, query, task, format, sort, fit, limit, refreshVersion]);
+  useEffect(() => setLimit(24), [query, task, format, sort, fit]);
+  useEffect(() => {
+    planId.current++;
+    setRepo(null);
+    setPlan(null);
+    setMediaDetail(null);
+    setPending("");
+  }, [task]);
+  useEffect(() => {
+    if (tab !== "discover" || offline) return;
+    const t = setInterval(() => {
+      if (!document.hidden) setRefreshVersion((v) => v + 1);
+    }, 60000);
+    return () => clearInterval(t);
+  }, [tab, offline]);
+  async function action(key: string, fn: () => Promise<any>) {
+    setPending(key);
+    setError("");
+    try {
+      await fn();
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending("");
+    }
+  }
+  async function details(entry: any) {
+    if (entry.task === "image" || entry.task === "video") {
+      const id = ++planId.current;
+      setRepo(null);
+      setMediaDetail(null);
+      setPending(entry.repo);
+      setError("");
+      try {
+        const d = await post("/model-library/media/repository", {
+          repo: entry.repo,
+          revision: entry.revision,
+          task: entry.task,
+        });
+        if (id !== planId.current) return;
+        setMediaDetail(d);
+        setMediaVariant(
+          d.variants.find(
+            (v: any) => v.filename === entry.compatibility?.filename,
+          )?.id ||
+            d.variants.find((v: any) => v.compatible)?.id ||
+            d.variants[0]?.id ||
+            "",
+        );
+      } catch (e) {
+        if (id === planId.current) setError((e as Error).message);
+      } finally {
+        if (id === planId.current) setPending("");
+      }
+      return;
+    }
+    setMediaDetail(null);
+    const id = ++planId.current;
+    setRepo(null);
+    setPlan(null);
+    setPending(entry.repo);
+    setError("");
+    try {
+      const d = await api(
+        "/model-library/repository?" +
+          new URLSearchParams({ repo: entry.repo }),
+      );
+      if (id !== planId.current) return;
+      setRepo(d);
+      setKind(
+        entry.format === "MLX" && d.mlx
+          ? "MLX"
+          : d.variants.length
+            ? "GGUF"
+            : "MLX",
+      );
+      setVariant(
+        d.variants.some(
+          (v: any) => v.filename === entry.compatibility?.filename,
+        )
+          ? entry.compatibility.filename
+          : d.variants[0]?.filename || "",
+      );
+      setProjector(d.projectors.length === 1 ? d.projectors[0] : "");
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      if (id === planId.current) setPending("");
+    }
+  }
+  useEffect(() => {
+    if (!repo) return;
+    const id = ++planId.current;
+    setPlan(null);
+    setError("");
+    if (repo.gated) {
+      setPlan({
+        compatible: false,
+        unavailable: "Access required on Hugging Face",
+      });
+      return;
+    }
+    if ((kind === "GGUF" && !variant) || (kind === "MLX" && !repo.mlx)) {
+      setPlan({ compatible: false, unavailable: "No supported model files" });
+      return;
+    }
+    setPending("plan");
+    post("/model-library/plan", {
+      repo: repo.repo,
+      revision: repo.revision,
+      format: kind,
+      ...(kind === "GGUF"
+        ? { filename: variant, projector: projector || undefined }
+        : {}),
+    })
+      .then((d) => {
+        if (id === planId.current) setPlan(d);
+      })
+      .catch((e) => {
+        if (id === planId.current)
+          setPlan({ compatible: false, unavailable: e.message });
+      })
+      .finally(() => {
+        if (id === planId.current) setPending("");
+      });
+  }, [repo, variant, projector, kind]);
+  const shownJobs = jobs.filter(
+      () => installedType === "all" || installedType === "coding",
+    ),
+    shownLegacy = legacy.filter(
+      () => installedType === "all" || installedType === "coding",
+    );
+  const shownModels = models.filter(
+    (m) =>
+      (installedType === "all" || installedType === "coding") &&
+      m.name.toLowerCase().includes(installedQuery.toLowerCase()),
+  );
+  const transfers = jobs.filter((j) => j.status !== "complete"),
+    busy =
+      jobs.filter((j) =>
+        ["downloading", "verifying", "installing"].includes(j.status),
+      ).length +
+      packs.filter((p) =>
+        ["downloading", "verifying", "installing"].includes(p.download?.status),
+      ).length;
+  const packRows = (installed: boolean | "downloads") => (
+    <>
+      {packs
+        .filter((p) => installedType === "all" || p.kind === installedType)
+        .filter((p) =>
+          installed === "downloads"
+            ? !!p.download
+            : !!p.installed === installed,
+        )
+        .filter(
+          (p) =>
+            tab !== "installed" ||
+            p.name.toLowerCase().includes(installedQuery.toLowerCase()),
+        )
+        .map((p) => (
+          <article className="library-item" key={p.id}>
+            <strong>{p.name}</strong>
+            <div className="library-meta">
+              {p.kind === "video" ? "Video" : "Image"} · {bytes(p.size)}
+            </div>
+            <div className="library-actions">
+              {p.installed ? (
+                <button
+                  disabled={!!pending}
+                  onClick={() =>
+                    action(p.id, async () => {
+                      await post("/media/native/selection", {
+                        kind: p.kind,
+                        id: p.id,
+                      });
+                      host("library-media", { kind: p.kind });
+                    })
+                  }
+                >
+                  Open Create
+                </button>
+              ) : p.download &&
+                ["downloading", "verifying", "installing"].includes(
+                  p.download.status,
+                ) ? (
+                <>
+                  <progress
+                    value={p.download.bytes || 0}
+                    max={p.download.runtime ? p.download.size || 1 : p.size}
+                  />
+                  <button
+                    aria-label={"Pause " + p.name}
+                    onClick={() =>
+                      action(p.id, () =>
+                        post("/media/native/pause", { id: p.id }),
+                      )
+                    }
+                  >
+                    <Pause size={13} />
+                  </button>
+                </>
+              ) : (
+                <button
+                  disabled={!p.installable || offline || !!pending}
+                  onClick={() =>
+                    action(p.id, () =>
+                      post("/media/native/install", { id: p.id }),
+                    )
+                  }
+                >
+                  <Download size={13} />
+                  {p.download?.status === "paused"
+                    ? "Resume"
+                    : p.download?.status === "error"
+                      ? "Retry"
+                      : p.filesInstalled
+                        ? "Install engine"
+                        : "Download"}
+                </button>
+              )}
+            </div>
+            {p.download && (
+              <small>
+                {p.download.runtime ? "Media tools · " : ""}
+                {p.download.status} · {bytes(p.download.bytes || 0)} /{" "}
+                {bytes(p.download.runtime ? p.download.size || 0 : p.size)}
+              </small>
+            )}
+            {!p.installed && (
+              <details className="library-pack-requirements">
+                <summary>Requirements</summary>
+                <MediaRequirements requirements={p.requirements} />
+              </details>
+            )}
+            {p.download?.error && <div role="alert">{p.download.error}</div>}
+          </article>
+        ))}
+    </>
+  );
+  return (
+    <section className="model-library" aria-label="Model Library">
+      <header className="library-top">
+        <nav aria-label="Model library sections">
+          {["installed", "discover", "downloads"].map((t) => (
+            <button
+              key={t}
+              aria-pressed={tab === t}
+              onClick={() => {
+                setTab(t);
+                setError("");
+              }}
+            >
+              {t === "installed"
+                ? "Installed"
+                : t === "discover"
+                  ? "Discover"
+                  : `Downloads${busy ? " (" + busy + ")" : ""}`}
+            </button>
+          ))}
+        </nav>
+        <button
+          className="library-icon"
+          aria-label="Refresh library"
+          onClick={() => {
+            if (tab === "discover") {
+              setFetched(0);
+              setRefreshVersion((v) => v + 1);
+            } else refresh().catch((e) => setError(e.message));
+          }}
+        >
+          <RefreshCw size={14} />
+        </button>
+      </header>
+      <nav className="library-types" aria-label="Model types">
+        {(tab === "discover"
+          ? ["coding", "image", "video"]
+          : ["all", "coding", "image", "video"]
+        ).map((type) => {
+          const Icon =
+            type === "image"
+              ? ImageIcon
+              : type === "video"
+                ? Film
+                : type === "coding"
+                  ? Code2
+                  : Layers;
+          return (
+            <button
+              key={type}
+              aria-pressed={
+                (tab === "discover" ? task : installedType) === type
+              }
+              onClick={() => {
+                setInstalledType(type);
+                if (type !== "all") {
+                  if (type !== task) {
+                    setResults([]);
+                    setFetched(0);
+                    setCoverage(null);
+                  }
+                  setTask(type);
+                }
+                setError("");
+              }}
+            >
+              <Icon size={14} />
+              {type === "all"
+                ? "All"
+                : type === "coding"
+                  ? "Coding"
+                  : type === "image"
+                    ? "Image"
+                    : "Video"}
+            </button>
+          );
+        })}
+      </nav>
+      {error && (
+        <div className="library-error" role="alert">
+          {error}
+          <button aria-label="Dismiss error" onClick={() => setError("")}>
+            <X size={13} />
+          </button>
+        </div>
+      )}
+      {tab === "installed" && (
+        <>
+          <label className="library-search">
+            <Search size={14} />
+            <input
+              aria-label="Search installed models"
+              placeholder="Search installed"
+              value={installedQuery}
+              onChange={(e) => setInstalledQuery(e.target.value)}
+            />
+          </label>
+          <div className="library-scroll">
+            {shownModels.map((m) => (
+              <article className="library-item" key={m.id}>
+                <strong>{m.name}</strong>
+                <div className="library-meta">
+                  {m.format}
+                  {m.vision || m.projector ? " · Vision" : ""} · {bytes(m.size)}
+                </div>
+                <small>
+                  {m.compatible
+                    ? `≈ ${m.memoryGB} GB RAM · estimated`
+                    : m.unavailable}
+                </small>
+                <div className="library-actions">
+                  <button
+                    disabled={!m.compatible || !!loading || !!pending}
+                    onClick={() =>
+                      action(m.id, () => post("/models/load", { id: m.id }))
+                    }
+                  >
+                    {loading === m.id ? (
+                      "Loading…"
+                    ) : active === m.id ? (
+                      <>
+                        <Check size={13} />
+                        Loaded
+                      </>
+                    ) : (
+                      <>
+                        <Play size={13} />
+                        Load
+                      </>
+                    )}
+                  </button>
+                  {active === m.id && (
+                    <button
+                      disabled={!!loading || !!pending}
+                      title="Check tool-call format using virtual files; this does not certify general coding quality"
+                      onClick={() =>
+                        action("check", () =>
+                          post("/models/check", { id: m.id }),
+                        )
+                      }
+                    >
+                      {pending === "check" ? "Checking…" : "Test tools"}
+                    </button>
+                  )}
+                </div>
+                {m.toolCheck && (
+                  <small title={m.toolCheck.detail}>
+                    {m.toolCheck.passed
+                      ? "Tool check passed"
+                      : "Tool check failed"}
+                  </small>
+                )}
+              </article>
+            ))}
+            {!shownModels.length &&
+              !packs.some(
+                (p) =>
+                  p.installed &&
+                  (installedType === "all" || p.kind === installedType) &&
+                  p.name.toLowerCase().includes(installedQuery.toLowerCase()),
+              ) && <p className="library-empty">No installed models</p>}
+            {packRows(true)}
+          </div>
+        </>
+      )}
+      {tab === "discover" && (
+        <>
+          <label className="library-search">
+            <Search size={14} />
+            <input
+              aria-label="Search Hugging Face models"
+              placeholder="Search models or publisher/model"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <div className="library-filters">
+            {task === "coding" && (
+              <LibrarySelect
+                aria-label="Model format"
+                value={format}
+                onChange={(e) => setFormat(e.target.value)}
+              >
+                <option value="all">GGUF + MLX</option>
+                <option>GGUF</option>
+                <option>MLX</option>
+              </LibrarySelect>
+            )}
+            <LibrarySelect
+              aria-label="Release order"
+              value={sort}
+              onChange={(e) => setSort(e.target.value)}
+            >
+              <option value="latest">Latest releases</option>
+              <option value="popular">Most downloaded</option>
+              <option value="updated">Recently updated</option>
+            </LibrarySelect>
+            <LibrarySelect
+              aria-label="Hardware filter"
+              value={fit}
+              onChange={(e) => setFit(e.target.value)}
+            >
+              <option value="all">All models</option>
+              <option value="fits">Fits this Mac · estimated</option>
+            </LibrarySelect>
+          </div>
+          <div className="library-scroll">
+            {mediaDetail && (
+              <section
+                className="library-detail"
+                aria-label="Media download details"
+              >
+                <header>
+                  <strong>{mediaDetail.repo}</strong>
+                  <button
+                    className="library-icon"
+                    aria-label="Close media details"
+                    onClick={() => {
+                      planId.current++;
+                      setMediaDetail(null);
+                    }}
+                  >
+                    <X size={13} />
+                  </button>
+                </header>
+                <div className="library-meta">
+                  Revision {mediaDetail.revision.slice(0, 8)}
+                  {typeof mediaDetail.license === "string" &&
+                  mediaDetail.license
+                    ? " · " + mediaDetail.license
+                    : ""}
+                </div>
+                {mediaDetail.variants.length > 0 ? (
+                  <>
+                    <label>
+                      Weights
+                      <LibrarySelect
+                        aria-label="Media weights"
+                        value={mediaVariant}
+                        onChange={(e) => setMediaVariant(e.target.value)}
+                      >
+                        {mediaDetail.variants.map((v: any) => (
+                          <option key={v.id} value={v.id}>
+                            {v.filename}
+                          </option>
+                        ))}
+                      </LibrarySelect>
+                    </label>
+                    {mediaDetail.variants
+                      .filter((v: any) => v.id === mediaVariant)
+                      .map((v: any) => (
+                        <div key={v.id}>
+                          <div
+                            className={"library-compatibility " + v.status}
+                            title={
+                              v.reason ||
+                              "Estimated fit; actual generation verifies operation"
+                            }
+                          >
+                            {v.label} · ≈ {v.memoryGB} GB RAM
+                          </div>
+                          {v.reason && (
+                            <p className="library-reason">{v.reason}</p>
+                          )}
+                          <MediaRequirements requirements={v.requirements} />
+                          <button
+                            disabled={
+                              !!pending ||
+                              (!v.installed && (!v.installable || offline))
+                            }
+                            onClick={() =>
+                              action(v.id, async () => {
+                                if (v.installed) {
+                                  await post("/media/native/selection", {
+                                    kind: mediaDetail.task,
+                                    id: v.id,
+                                  });
+                                  host("library-media", {
+                                    kind: mediaDetail.task,
+                                  });
+                                } else {
+                                  await post("/model-library/media/install", {
+                                    id: v.id,
+                                  });
+                                  setTab("downloads");
+                                }
+                              })
+                            }
+                          >
+                            <Download size={13} />
+                            {v.installed
+                              ? "Use model"
+                              : v.filesInstalled
+                                ? "Install engine"
+                                : v.engineReady
+                                  ? "Download model"
+                                  : "Install engine & model"}
+                          </button>
+                        </div>
+                      ))}
+                  </>
+                ) : (
+                  <>
+                    <div className="library-compatibility unsupported">
+                      {mediaDetail.compatibility.label}
+                    </div>
+                    <MediaRequirements
+                      requirements={mediaDetail.compatibility.requirements}
+                    />
+                    {packs
+                      .filter(
+                        (p) =>
+                          p.id ===
+                          (mediaDetail.task === "video" ? "ltx" : "klein"),
+                      )
+                      .map((p) => (
+                        <div className="library-alternative" key={p.id}>
+                          <strong>{p.name}</strong>
+                          <div className="library-meta">
+                            Supported engine · {bytes(p.size)}
+                          </div>
+                          {!p.compatible && !p.installed && (
+                            <p className="library-reason">
+                              {p.compatibility?.reason ||
+                                "This model exceeds this computer’s generation requirements."}
+                            </p>
+                          )}
+                          <button
+                            disabled={
+                              !!pending ||
+                              (!p.installed && (!p.installable || offline))
+                            }
+                            onClick={() =>
+                              action(p.id, async () => {
+                                if (p.installed) {
+                                  await post("/media/native/selection", {
+                                    kind: p.kind,
+                                    id: p.id,
+                                  });
+                                  host("library-media", { kind: p.kind });
+                                } else {
+                                  await post("/media/native/install", {
+                                    id: p.id,
+                                  });
+                                  setTab("downloads");
+                                }
+                              })
+                            }
+                          >
+                            {p.installed
+                              ? "Use " + p.name
+                              : "Install " + p.name}
+                          </button>
+                        </div>
+                      ))}
+                  </>
+                )}
+                <button
+                  className="library-icon"
+                  aria-label="Open media model on Hugging Face"
+                  onClick={() =>
+                    host("library-source", { repo: mediaDetail.repo })
+                  }
+                >
+                  <ExternalLink size={14} />
+                </button>
+              </section>
+            )}
+            {repo && (
+              <section
+                className="library-detail"
+                aria-label="Model download details"
+              >
+                <header>
+                  <strong>{repo.repo}</strong>
+                  <button
+                    className="library-icon"
+                    aria-label="Close model details"
+                    onClick={() => {
+                      planId.current++;
+                      setRepo(null);
+                      setPlan(null);
+                      setPending("");
+                    }}
+                  >
+                    <X size={14} />
+                  </button>
+                </header>
+                <div className="library-meta">
+                  Revision {repo.revision.slice(0, 8)}
+                  {typeof repo.license === "string" && repo.license
+                    ? " · " + repo.license
+                    : ""}
+                </div>
+                {repo.mlx && repo.variants.length > 0 && (
+                  <LibrarySelect
+                    aria-label="Download format"
+                    value={kind}
+                    onChange={(e) => setKind(e.target.value)}
+                  >
+                    <option>GGUF</option>
+                    <option>MLX</option>
+                  </LibrarySelect>
+                )}
+                {kind === "GGUF" && (
+                  <>
+                    <label>
+                      Weights
+                      <LibrarySelect
+                        aria-label="Model weights"
+                        value={variant}
+                        onChange={(e) => setVariant(e.target.value)}
+                      >
+                        {repo.variants.map((v: any) => (
+                          <option key={v.filename} value={v.filename}>
+                            {v.filename}
+                            {v.size ? " · " + bytes(v.size) : ""}
+                          </option>
+                        ))}
+                      </LibrarySelect>
+                    </label>
+                    {repo.projectors.length > 0 && (
+                      <label>
+                        Vision projector
+                        <LibrarySelect
+                          aria-label="Vision projector"
+                          value={projector}
+                          onChange={(e) => setProjector(e.target.value)}
+                        >
+                          <option value="">None</option>
+                          {repo.projectors.map((p: string) => (
+                            <option key={p}>{p}</option>
+                          ))}
+                        </LibrarySelect>
+                      </label>
+                    )}
+                  </>
+                )}
+                {pending === "plan" ? (
+                  <p role="status">Checking files…</p>
+                ) : (
+                  plan && (
+                    <>
+                      <div className="library-meta">
+                        {plan.size ? bytes(plan.size) : ""}
+                        {plan.memoryGB
+                          ? ` · ≈ ${plan.memoryGB} GB RAM · estimated`
+                          : ""}
+                      </div>
+                      {!plan.compatible && (
+                        <div role="status">{plan.unavailable}</div>
+                      )}
+                      <div className="library-actions">
+                        <button
+                          disabled={!plan.compatible || offline || !!pending}
+                          onClick={() =>
+                            action("install", async () => {
+                              await post("/model-library/install", {
+                                id: plan.id,
+                              });
+                              setTab("downloads");
+                            })
+                          }
+                        >
+                          <Download size={14} />
+                          Download
+                        </button>
+                        <button
+                          className="library-icon"
+                          aria-label="Open model on Hugging Face"
+                          onClick={() =>
+                            host("library-source", { repo: repo.repo })
+                          }
+                        >
+                          <ExternalLink size={14} />
+                        </button>
+                      </div>
+                    </>
+                  )
+                )}
+              </section>
+            )}
+            {fetching && (
+              <p role="status" className="library-empty">
+                Searching Hugging Face…
+              </p>
+            )}
+            <h3>
+              {sort === "latest"
+                ? "Latest releases"
+                : sort === "updated"
+                  ? "Recently updated"
+                  : "Most downloaded"}
+            </h3>
+            {results.map((m) => (
+              <article className="library-item" key={m.repo + m.format}>
+                <strong>{m.repo.split("/").slice(1).join("/")}</strong>
+                <div className="library-publisher">{m.repo.split("/")[0]}</div>
+                <div className="library-meta">
+                  {m.format}
+                  {m.createdAt
+                    ? " · " + new Date(m.createdAt).toLocaleDateString()
+                    : ""}
+                  {m.downloads
+                    ? " · " +
+                      Intl.NumberFormat(undefined, {
+                        notation: "compact",
+                      }).format(m.downloads) +
+                      " downloads"
+                    : ""}
+                </div>
+                <div
+                  className={
+                    "library-compatibility " +
+                    (m.compatibility?.status || "unknown")
+                  }
+                  title={
+                    m.compatibility?.reason ||
+                    "Run the model to verify actual operation"
+                  }
+                >
+                  {m.compatibility?.label || "Requirements unknown"}
+                  {m.compatibility?.memoryGB
+                    ? ` · ≈ ${m.compatibility.memoryGB} GB RAM`
+                    : ""}
+                </div>
+                {m.compatibility?.filename &&
+                  m.compatibility.filename !== "MLX" && (
+                    <small
+                      className="library-variant"
+                      title={m.compatibility.filename}
+                    >
+                      {m.compatibility.filename}
+                    </small>
+                  )}
+                <button
+                  disabled={!!pending || offline}
+                  onClick={() => details(m)}
+                >
+                  {pending === m.repo
+                    ? "Loading…"
+                    : task !== "coding" && m.compatibility?.status !== "fits"
+                      ? "View requirements"
+                      : "Choose files"}
+                </button>
+              </article>
+            ))}
+            {!fetching && !results.length && !error && (
+              <p className="library-empty">No matching models</p>
+            )}
+            {coverage?.hasMore && (
+              <button
+                className="library-more"
+                disabled={fetching}
+                onClick={() => setLimit((n) => Math.min(120, n + 24))}
+              >
+                Load more models
+              </button>
+            )}
+            {coverage && (
+              <p className="library-updated">
+                {coverage.hardware?.cpu} · {coverage.hardware?.memoryGB} GB RAM
+                · {coverage.scanned} models checked
+                {coverage.unknown ? ` · ${coverage.unknown} unknown` : ""}
+              </p>
+            )}
+            {fetched > 0 && (
+              <p className="library-updated">
+                Hugging Face · {cached ? "Saved results · " : ""}
+                {new Date(fetched).toLocaleString()}
+              </p>
+            )}
+          </div>
+        </>
+      )}
+      {tab === "downloads" && (
+        <div className="library-scroll">
+          {packRows("downloads")}
+          {shownJobs.map((j) => (
+            <article className="library-item" key={j.id}>
+              <strong>{j.repo}</strong>
+              <div className="library-meta">
+                {j.format} · {j.filename === "MLX" ? "Model pack" : j.filename}
+              </div>
+              <div className="library-transfer">
+                <span>{j.status}</span>
+                <span>
+                  {bytes(j.received || 0)} / {bytes(j.size)}
+                </span>
+              </div>
+              {["downloading", "verifying", "installing"].includes(
+                j.status,
+              ) && <progress value={j.received || 0} max={j.size} />}
+              <div className="library-actions">
+                {["paused", "error"].includes(j.status) && (
+                  <button
+                    disabled={offline || !!pending || j.external}
+                    onClick={() =>
+                      action(j.id, () =>
+                        post("/model-library/install", { id: j.id }),
+                      )
+                    }
+                  >
+                    <Download size={13} />
+                    {j.status === "error" ? "Retry" : "Resume"}
+                  </button>
+                )}
+                {["downloading", "verifying"].includes(j.status) && (
+                  <button
+                    onClick={() =>
+                      action(j.id, () =>
+                        post("/model-library/pause", { id: j.id }),
+                      )
+                    }
+                  >
+                    <Pause size={13} />
+                    Pause
+                  </button>
+                )}
+                {j.status === "complete" && (
+                  <button
+                    disabled={!!loading || !!pending}
+                    onClick={() =>
+                      action(j.id, () =>
+                        post("/models/load", { id: j.modelId }),
+                      )
+                    }
+                  >
+                    {active === j.modelId ? "Loaded" : "Load"}
+                  </button>
+                )}
+              </div>
+              {j.error && <div className="library-error">{j.error}</div>}
+            </article>
+          ))}
+          {shownLegacy
+            .filter((j) => j.status !== "complete")
+            .map((j) => (
+              <article className="library-item" key={j.key}>
+                <strong>{j.filename}</strong>
+                <div className="library-meta">
+                  {j.status} · {bytes(j.received || 0)} / {bytes(j.size)}
+                </div>
+              </article>
+            ))}
+          {!jobs.length && !legacy.length && !packs.some((p) => p.download) && (
+            <p className="library-empty">No downloads</p>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

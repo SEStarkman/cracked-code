@@ -1,0 +1,45 @@
+{
+  "schema": 1,
+  "product": "crackedcode",
+  "source": {
+    "repository": "https://github.com/SEStarkman/cracked-code.git",
+    "releaseBranch": "main"
+  },
+  "website": {
+    "directory": "website",
+    "hosting": "firebase",
+    "projectId": "starklabs-crackedcode",
+    "siteId": "starklabs-crackedcode",
+    "url": "https://starklabs-crackedcode.web.app"
+  },
+  "ci": {
+    "platform": "concourse",
+    "team": "main",
+    "pipeline": "crackedcode",
+    "macExecutor": null
+  },
+  "mac": {
+    "bundleId": "com.starklabs.crackedcode.workbench",
+    "arch": "arm64",
+    "minimumOS": "14.0",
+    "mediaMinimumOS": "26.0"
+  },
+  "downloads": {
+    "baseUrl": "https://starklabs-crackedcode.web.app/downloads",
+    "publicReleaseRequires": [
+      "developer-id",
+      "notarization",
+      "gatekeeper",
+      "clean-profile-coding",
+      "cold-media-install",
+      "character-video-qualification"
+    ],
+    "artifactBucket": "starklabs-crackedcode-release-artifacts"
+  },
+  "updates": {
+    "enabled": false,
+    "baseUrl": null,
+    "bootstrapVersion": "0.13.0",
+    "transport": "code-oss-squirrel"
+  }
+}

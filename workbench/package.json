@@ -1,0 +1,219 @@
+{
+  "name": "crackedcode-local",
+  "displayName": "crackedcode",
+  "publisher": "starklabs",
+  "version": "0.12.0",
+  "description": "Local coding agents and downloaded models for crackedcode",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.106.0"
+  },
+  "main": "./extension.cjs",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false
+    }
+  },
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "crackedcode",
+          "title": "crackedcode",
+          "icon": "code.svg"
+        },
+        {
+          "id": "crackedcode-models",
+          "title": "Model Library",
+          "icon": "models.svg"
+        }
+      ],
+      "secondarySidebar": [
+        {
+          "id": "crackedcode-agent",
+          "title": "Agent",
+          "icon": "$(code)"
+        }
+      ]
+    },
+    "views": {
+      "crackedcode": [
+        {
+          "id": "crackedcode.history",
+          "name": "Chats",
+          "icon": "$(history)"
+        },
+        {
+          "id": "crackedcode.localModels",
+          "name": "Downloaded models",
+          "icon": "$(chip)"
+        }
+      ],
+      "crackedcode-agent": [
+        {
+          "id": "crackedcode.agent",
+          "name": "Agent",
+          "type": "webview"
+        }
+      ],
+      "crackedcode-models": [
+        {
+          "id": "crackedcode.modelLibrary",
+          "name": "Model Library",
+          "type": "webview"
+        }
+      ]
+    },
+    "commands": [
+      {
+        "command": "crackedcode.focus",
+        "title": "Focus Agent",
+        "category": "crackedcode",
+        "icon": "$(comment-discussion)"
+      },
+      {
+        "command": "crackedcode.newChat",
+        "title": "New Chat",
+        "category": "crackedcode",
+        "icon": "$(add)"
+      },
+      {
+        "command": "crackedcode.history",
+        "title": "Open Chat History",
+        "category": "crackedcode",
+        "icon": "$(history)"
+      },
+      {
+        "command": "crackedcode.models",
+        "title": "Manage Local Models",
+        "category": "crackedcode",
+        "icon": "$(settings-gear)"
+      },
+      {
+        "command": "crackedcode.refreshModels",
+        "title": "Refresh Local Models",
+        "category": "crackedcode",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "crackedcode.addSelection",
+        "title": "Add Selection to Agent",
+        "category": "crackedcode",
+        "icon": "$(add)"
+      },
+      {
+        "command": "crackedcode.stop",
+        "title": "Stop Response",
+        "category": "crackedcode",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "crackedcode.review",
+        "title": "Review Proposed Change",
+        "category": "crackedcode"
+      },
+      {
+        "command": "crackedcode.copySelection",
+        "title": "Copy Agent Selection",
+        "category": "crackedcode"
+      },
+      {
+        "command": "crackedcode.create",
+        "title": "Create Image or Video",
+        "category": "crackedcode",
+        "icon": "$(wand)"
+      },
+      {
+        "command": "crackedcode.library",
+        "title": "Open Model Library",
+        "category": "crackedcode",
+        "icon": "$(library)"
+      }
+    ],
+    "keybindings": [
+      {
+        "command": "crackedcode.copySelection",
+        "key": "ctrl+c",
+        "mac": "cmd+c",
+        "when": "focusedView == crackedcode.agent"
+      },
+      {
+        "command": "crackedcode.focus",
+        "key": "ctrl+l",
+        "mac": "cmd+l",
+        "when": "!terminalFocus"
+      },
+      {
+        "command": "crackedcode.focus",
+        "key": "ctrl+i",
+        "mac": "cmd+i",
+        "when": "!terminalFocus"
+      },
+      {
+        "command": "crackedcode.newChat",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "!editorTextFocus && !terminalFocus"
+      },
+      {
+        "command": "crackedcode.addSelection",
+        "key": "ctrl+shift+l",
+        "mac": "cmd+shift+l",
+        "when": "editorTextFocus && editorHasSelection"
+      },
+      {
+        "command": "crackedcode.models",
+        "key": "ctrl+alt+m",
+        "mac": "cmd+alt+m"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "crackedcode.newChat",
+          "when": "view == crackedcode.agent || view == crackedcode.history",
+          "group": "navigation@1"
+        },
+        {
+          "command": "crackedcode.history",
+          "when": "view == crackedcode.agent",
+          "group": "navigation@2"
+        },
+        {
+          "command": "crackedcode.models",
+          "when": "view == crackedcode.agent",
+          "group": "navigation@3"
+        },
+        {
+          "command": "crackedcode.refreshModels",
+          "when": "view == crackedcode.localModels",
+          "group": "navigation"
+        },
+        {
+          "command": "crackedcode.create",
+          "when": "view == crackedcode.agent || view == crackedcode.localModels",
+          "group": "navigation@4"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "crackedcode.addSelection",
+          "group": "crackedcode"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "crackedcode",
+      "properties": {
+        "crackedcode.autoOpenAgent": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show the local agent when opening a workspace."
+        }
+      }
+    }
+  }
+}

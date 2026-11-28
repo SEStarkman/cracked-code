@@ -1,0 +1,22 @@
+{
+  "runtime": {
+    "version": "b12603",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12603/llama-b12603-bin-macos-arm64.tar.gz",
+    "sha256": "e4814b9943cef77a6e42e3aa1c5d861d46f72096d697a7e9d803a27dd30bdafe",
+    "filename": "llama-b12603-bin-macos-arm64.tar.gz"
+  },
+  "browser": {
+    "version": "159.0.8154.6",
+    "playwrightRevision": "1255",
+    "url": "https://cdn.playwright.dev/builds/cft/159.0.8154.6/mac-arm64/chrome-headless-shell-mac-arm64.zip",
+    "sha256": "b08e7beaf02a19e2ee5ed6955f9c3853ab9176cd5bb57ba87afbb82e9f81cc29",
+    "filename": "chrome-headless-shell-mac-arm64.zip"
+  },
+  "diffusion": {
+    "version": "master-1141-e637c7b",
+    "url": "https://github.com/leejet/stable-diffusion.cpp/releases/download/master-1141-e637c7b/sd-master-e637c7b-bin-Darwin-macOS-26.7.2-arm64.zip",
+    "sha256": "50f4fe2d0b28e9c3a1155cdab859042c3355e543792b07da760c6aba56d18380",
+    "filename": "sd-master-e637c7b-bin-Darwin-macOS-26.7.2-arm64.zip",
+    "minimumMacOS": "26.0"
+  }
+}

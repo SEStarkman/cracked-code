@@ -1,0 +1,476 @@
+import {modelContextProfile} from "./model-context.mjs";
+import net from "node:net";
+import { fileURLToPath } from "node:url";
+import { inspectMLX } from "./mlx-models.mjs";
+import {
+  ensureMLX,
+  mlxRoot,
+  mlxSetupStatus,
+  pauseMLXSetup,
+} from "./mlx-runtime.mjs";
+import fs from "node:fs/promises";
+import path from "node:path";
+import os from "node:os";
+import crypto from "node:crypto";
+import { spawn } from "node:child_process";
+import { once } from "node:events";
+import { dataDir, state, persist } from "./state.mjs";
+import {
+  hardwareInfo,
+  assessHardware,
+  availableMemoryGB,
+  diskInfo,
+} from "./hardware.mjs";
+import { runtimePath, assetStatus } from "./assets.mjs";
+import { verifiedDownload } from "./downloads.mjs";
+const catalog = JSON.parse(
+  await fs.readFile(new URL("./model-catalog.json", import.meta.url), "utf8"),
+);
+export const modelsDir =
+  process.env.CRACKEDCODE_MODELS_DIR || path.join(dataDir, "models");
+const downloadControllers = new Map();
+export async function modelCatalog() {
+  await fs.mkdir(modelsDir, { recursive: true });
+  const disk = await diskInfo(modelsDir);
+  return {
+    entries: catalog.map((m) => ({
+      ...m,
+      ...assessHardware(hardwareInfo(), m.size),
+      diskFits: disk.availableBytes > m.size + 512 * 1024 ** 2,
+    })),
+    hardware: hardwareInfo(),
+    disk,
+    assets: await assetStatus(),
+  };
+}
+export function cancelDownload(key) {
+  downloadControllers.get(key)?.abort();
+}
+export function cancelDownloads() {
+  for (const c of downloadControllers.values()) c.abort();
+}
+export async function installCatalogModel(id) {
+  const m = catalog.find((m) => m.id === id);
+  if (!m) throw new Error("Unknown model");
+  const check = assessHardware(hardwareInfo(), m.size);
+  if (!check.compatible) throw new Error(check.unavailable);
+  return beginDownload(m.repo, m);
+}
+const home = os.homedir();
+let known = new Map(),
+  child = null,
+  active = null,
+  loading = null,
+  lastLog = "";
+export const downloads = new Map();
+const fileId = (p) =>
+  crypto.createHash("sha256").update(p).digest("hex").slice(0, 20);
+const exists = async (p) => !!(await fs.stat(p).catch(() => null));
+export async function discoverModels() {
+  const roots = [
+    ...(process.env.CRACKEDCODE_ISOLATED === "1"
+      ? []
+      : [
+          path.join(home, ".lmstudio/models"),
+          path.join(home, "Library/Application Support/StarkLabs/LocalModels"),
+          path.join(home, "Library/Application Support/crackedcode/models"),
+        ]),
+    modelsDir,
+  ];
+  const found = [];
+  async function walk(dir, source, depth = 0) {
+    if (depth > 5 || found.length > 150) return;
+    for (const e of await fs
+      .readdir(dir, { withFileTypes: true })
+      .catch(() => [])) {
+      const p = path.join(dir, e.name);
+      if (e.isSymbolicLink()) continue;
+      if (
+        e.isDirectory() &&
+        !e.name.startsWith(".") &&
+        !["runtime-b12603", "cache"].includes(e.name)
+      )
+        await walk(p, source, depth + 1);
+      else if (
+        e.isFile() &&
+        e.name.endsWith(".gguf") &&
+        !/mmproj|lora|imatrix/i.test(e.name)
+      ) {
+        const stat = await fs.stat(p);
+        if (stat.size < 1024 * 1024) continue;
+        const siblings = await fs.readdir(dir);
+        const projector = siblings.find((n) => /^mmproj.*\.gguf$/i.test(n));
+        const gb = stat.size / 1024 ** 3;
+        const shard = e.name.match(/-(\d{5})-of-(\d{5})\.gguf$/i);
+        if (shard && Number(shard[1]) !== 1) continue;
+        let weightBytes = stat.size,
+          missingShard = false;
+        if (shard) {
+          weightBytes = 0;
+          for (let i = 1; i <= Number(shard[2]); i++) {
+            const name = e.name.replace(
+              /-\d{5}-of-/,
+              "-" + String(i).padStart(5, "0") + "-of-",
+            );
+            const part = await fs.stat(path.join(dir, name)).catch(() => null);
+            if (!part) missingShard = true;
+            else weightBytes += part.size;
+          }
+        }
+        if (projector)
+          weightBytes += (await fs.stat(path.join(dir, projector))).size;
+        const assessment = assessHardware(hardwareInfo(), weightBytes);
+        if (missingShard) {
+          assessment.compatible = false;
+          assessment.unavailable =
+            "Download every shard before loading this model";
+        }
+        found.push({
+          id: fileId(p),
+          name: e.name.replace(/\.gguf$/i, "").replaceAll("-", " "),
+          filename: e.name,
+          path: p,
+          format: "GGUF",
+          size: stat.size,
+          ...assessment,
+          source,
+          projector: projector ? path.join(dir, projector) : null,
+        });
+      } else if (e.name === "config.json") {
+        const model = await inspectMLX(dir);
+        const origin = await fs
+          .readFile(path.join(dir, ".source.json"), "utf8")
+          .then(JSON.parse)
+          .catch(() => null);
+        if (model)
+          found.push({
+            id: fileId(dir),
+            name: (typeof origin?.repo === "string"
+              ? origin.repo.split("/").at(-1)
+              : path.basename(dir)
+            ).replaceAll("-", " "),
+            filename: path.basename(dir),
+            path: dir,
+            source,
+            ...model,
+          });
+      }
+    }
+  }
+  for (const root of new Set(roots))
+    await walk(
+      root,
+      root.includes(".lmstudio")
+        ? "LM Studio"
+        : root.includes("StarkLabs")
+          ? "Stark Labs"
+          : "crackedcode",
+    );
+  found.sort(
+    (a, b) =>
+      Number(b.filename.includes("Inkling")) -
+        Number(a.filename.includes("Inkling")) || a.name.localeCompare(b.name),
+  );
+  known = new Map(found.map((m) => [m.id, m]));
+  return found;
+}
+export const modelStatus = () => ({
+  active: active
+    ? { id: active.id, endpoint: active.endpoint, owned: active.owned, contextTokens:active.contextTokens, kvMemoryGB:active.kvMemoryGB, memoryGB:active.memoryGB+(active.kvMemoryGB||0)*1.3 }
+    : null,
+  loading: loading?.id || null,
+  setup: mlxSetupStatus(),
+  error: !active && !loading && lastLog ? lastLog.slice(-1000) : null,
+});
+export async function getModel(id) {
+  if (!known.size) await discoverModels();
+  const m = known.get(id);
+  if (!m) throw new Error("Downloaded model not found. Refresh the library.");
+  if (!m.compatible)
+    throw new Error(
+      m.unavailable || "Estimated model memory exceeds system memory",
+    );
+  return m;
+}
+async function runtime() {
+  const h = assessHardware(hardwareInfo(), 0);
+  if (!h.compatible) throw new Error(h.unavailable);
+  if (await exists(runtimePath)) return runtimePath;
+  throw new Error("Bundled runtime is missing. Reinstall crackedcode.");
+}
+export async function stopModel() {
+  pauseMLXSetup();
+  if (child) {
+    const p = child;
+    child = null;
+    p.kill("SIGTERM");
+    await Promise.race([
+      once(p, "exit"),
+      new Promise((r) => setTimeout(r, 4000)),
+    ]);
+    if (p.exitCode === null) p.kill("SIGKILL");
+  }
+  active = null;
+  lastLog = "";
+}
+export async function loadModel(id) {
+  if (loading) {
+    if (loading.id !== id) throw new Error("Another model is loading");
+    return loading.promise;
+  }
+  if (active?.id === id) {
+    try {
+      const r = await fetch(active.endpoint + "/health", {
+        signal: AbortSignal.timeout(2000),
+      });
+      if (r.ok) return active;
+    } catch {}
+    active = null;
+  }
+  const promise = (async () => {
+    const m = await getModel(id);
+    const mlx = m.format === "MLX";
+    const bin = mlx ? await ensureMLX() : await runtime();
+    await stopModel();
+    const available = availableMemoryGB();
+    if (available < m.memoryGB * 0.75)
+      throw new Error(
+        `Close other applications before loading this model (approximately ${m.memoryGB} GB required).`,
+      );
+    if (!mlx) {
+      const header = await fs.open(m.path, "r");
+      try {
+        const b = Buffer.alloc(8);
+        await header.read(b, 0, 8, 0);
+        if (
+          b.subarray(0, 4).toString() !== "GGUF" ||
+          ![2, 3].includes(b.readUInt32LE(4))
+        )
+          throw new Error(
+            "Unsupported or damaged GGUF file. Download it again.",
+          );
+      } finally {
+        await header.close();
+      }
+    }
+    const cache = path.join(dataDir, "runtime-cache");
+    await fs.mkdir(cache, { recursive: true });
+    const profile = path.join(cache, "model.sb");
+    const worker = fileURLToPath(new URL("./mlx-worker.py", import.meta.url));
+    const allow = mlx
+      ? [m.path, mlxRoot, path.dirname(worker), cache]
+      : [path.dirname(m.path), path.dirname(bin), cache];
+    const parents = new Set();
+    if (mlx)
+      for (const allowed of allow) {
+        let p = path.dirname(allowed);
+        while (p !== path.dirname(p)) {
+          parents.add(p);
+          p = path.dirname(p);
+        }
+      }
+    await fs.writeFile(
+      profile,
+      `(version 1)\n(allow default)\n(deny network*)\n(allow network-bind (local ip "localhost:*"))\n(allow network-inbound (local ip "localhost:*"))\n(allow network-outbound (remote ip "localhost:*"))\n(deny file-read* (subpath "/Users"))\n${[...parents].map((p) => `(allow file-read-metadata (literal ${JSON.stringify(p)}))`).join("\n")}\n${allow.map((p) => `(allow file-read* (subpath ${JSON.stringify(p)}))`).join("\n")}\n(deny file-write*)\n(allow file-write* (subpath ${JSON.stringify(cache)}) (literal "/dev/null"))\n(deny process-exec)\n(allow process-exec (literal ${JSON.stringify(bin)}))\n`,
+    );
+    const port = await new Promise((resolve, reject) => {
+      const probe = net.createServer();
+      probe.once("error", reject);
+      probe.listen(0, "127.0.0.1", () => {
+        const number = probe.address().port;
+        probe.close(() => resolve(number));
+      });
+    });
+    const endpoint = `http://127.0.0.1:${port}`;
+    const contextProfile = await modelContextProfile(m);
+    const args = mlx
+      ? [
+          "-I",
+          "-B",
+          "-u",
+          worker,
+          m.path,
+          String(port),
+          m.vision ? "vision" : "text",
+          String(contextProfile.contextTokens),
+        ]
+      : [
+          "-m",
+          m.path,
+          "--host",
+          "127.0.0.1",
+          "--port",
+          String(port),
+          "--offline",
+          "--no-agent",
+          "--no-ui-mcp-proxy",
+          "--cors-origins",
+          "localhost",
+          "--ctx-size",
+          String(contextProfile.contextTokens),
+          "--parallel",
+          "1",
+          "-ngl",
+          "99",
+          "--jinja",
+          "--chat-template-kwargs",
+          '{"enable_thinking":false}',
+          "--n-predict",
+          "6144",
+        ];
+    if (!mlx && m.projector) args.push("--mmproj", m.projector);
+    lastLog = "";
+    const p = spawn("/usr/bin/sandbox-exec", ["-f", profile, bin, ...args], {
+      cwd: cache,
+      env: {
+        PATH: "/usr/bin:/bin",
+        HOME: cache,
+        TMPDIR: cache + "/",
+        XDG_CACHE_HOME: cache,
+        HF_HOME: cache,
+        HF_HUB_OFFLINE: "1",
+        TRANSFORMERS_OFFLINE: "1",
+        HF_HUB_DISABLE_TELEMETRY: "1",
+        TOKENIZERS_PARALLELISM: "false",
+      },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    child = p;
+    for (const stream of [p.stdout, p.stderr])
+      stream.on("data", (b) => {
+        lastLog = (lastLog + b.toString()).slice(-8000);
+      });
+    p.on("error", (e) => {
+      lastLog = e.message;
+    });
+    p.on("exit", () => {
+      if (child === p) {
+        child = null;
+        active = null;
+      }
+    });
+    for (let i = 0; i < (mlx ? 600 : 150); i++) {
+      if (p.exitCode !== null || p.signalCode)
+        throw new Error("Model failed to load: " + lastLog.slice(-1000));
+      try {
+        const r = await fetch(endpoint + "/health", {
+          signal: AbortSignal.timeout(1200),
+        });
+        if (r.ok) {
+          active = { ...m, ...contextProfile, endpoint, owned: true };
+          state.selectedModel = id;
+          persist();
+          lastLog = "";
+          return active;
+        }
+      } catch {}
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    await stopModel();
+    throw new Error("Model loading timed out");
+  })();
+  loading = { id, promise };
+  try {
+    return await promise;
+  } finally {
+    loading = null;
+  }
+}
+export async function repoFiles(repo) {
+  if (state.offline)
+    throw new Error("Downloads are unavailable in offline mode");
+  if (!/^[\w.-]+\/[\w.-]+$/.test(repo))
+    throw new Error(
+      "Enter a Hugging Face repository ID, such as publisher/model",
+    );
+  const r = await fetch(
+    "https://huggingface.co/api/models/" + repo + "?blobs=true",
+    { signal: AbortSignal.timeout(20000) },
+  );
+  if (!r.ok)
+    throw new Error("Repository unavailable or requires authentication");
+  const d = await r.json();
+  return {
+    repo,
+    revision: d.sha,
+    files: (d.siblings || [])
+      .filter((f) => f.rfilename.endsWith(".gguf") && f.lfs?.sha256)
+      .map((f) => ({
+        filename: f.rfilename,
+        size: f.lfs.size,
+        sha256: f.lfs.sha256,
+      })),
+  };
+}
+export async function downloadModel(repo, filename) {
+  const meta = await repoFiles(repo);
+  const f = meta.files.find((f) => f.filename === filename);
+  if (!f) throw new Error("GGUF file not found");
+  if (!/^[a-f0-9]{40}$/.test(meta.revision))
+    throw new Error("Invalid repository revision");
+  return beginDownload(repo, { ...f, revision: meta.revision });
+}
+async function beginDownload(repo, f) {
+  if (state.offline)
+    throw new Error("Downloads are unavailable in offline mode");
+  if (
+    !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
+    typeof f.filename !== "string" ||
+    f.filename.split(/[\\/]/).some((p) => !p || p === ".." || p === ".") ||
+    path.isAbsolute(f.filename)
+  )
+    throw new Error("Invalid model path");
+  const check = assessHardware(hardwareInfo(), f.size);
+  if (!check.compatible) throw new Error(check.unavailable);
+  const key = repo + "/" + f.filename;
+  if (downloadControllers.has(key)) return downloads.get(key);
+  if (downloadControllers.size >= 2)
+    throw new Error("Pause a download before starting another");
+  const controller = new AbortController();
+  downloadControllers.set(key, controller);
+  const item = {
+    key,
+    repo,
+    filename: f.filename,
+    size: f.size,
+    received: 0,
+    status: "downloading",
+    error: null,
+  };
+  downloads.set(key, item);
+  const target = path.join(modelsDir, repo.replace("/", "--"), f.filename);
+  (async () => {
+    try {
+      await verifiedDownload(
+        {
+          size: f.size,
+          sha256: f.sha256,
+          url: `https://huggingface.co/${repo}/resolve/${f.revision}/${f.filename.split("/").map(encodeURIComponent).join("/")}`,
+        },
+        target,
+        {
+          signal: AbortSignal.any([
+            controller.signal,
+            AbortSignal.timeout(2 * 60 * 60 * 1000),
+          ]),
+          onProgress: (received, status) => {
+            if (state.offline) controller.abort();
+            item.received = received;
+            item.status = status;
+          },
+        },
+      );
+      await fs.writeFile(
+        target + ".source.json",
+        JSON.stringify({ repo, ...f }, null, 2),
+      );
+      await discoverModels();
+    } catch (e) {
+      item.status = controller.signal.aborted ? "paused" : "error";
+      item.error = controller.signal.aborted ? null : e.message;
+    } finally {
+      downloadControllers.delete(key);
+    }
+  })();
+  return item;
+}

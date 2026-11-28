@@ -1,0 +1,331 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta
+      name="description"
+      content="crackedcode is a local-first code editor with coding agents, a model library, and image and video generation on Apple silicon."
+    />
+    <meta name="theme-color" content="#050506" />
+    <title>crackedcode — Local AI coding workspace</title>
+    <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header class="header wrap">
+      <a class="wordmark" href="#" aria-label="crackedcode home"
+        ><span aria-hidden="true" class="mark">&lt;/&gt;</span>crackedcode</a
+      >
+      <nav aria-label="Main">
+        <a href="https://github.com/SEStarkman/cracked-code">GitHub</a>
+        <a href="#workspace">Workspace</a
+        ><a href="#requirements">Requirements</a
+        ><a class="nav-download" href="#download">Download</a>
+      </nav>
+    </header>
+    <main>
+      <section class="hero wrap" aria-labelledby="headline">
+        <div class="hero-copy">
+          <div class="hero-icon" aria-hidden="true">
+            <svg viewBox="0 0 64 64" fill="none">
+              <path
+                d="m22 20-12 12 12 12m20-24 12 12-12 12M37 14 27 50"
+                stroke="currentColor"
+                stroke-width="4"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              />
+            </svg>
+          </div>
+          <h1 id="headline">crackedcode</h1>
+          <p>
+            A local code editor, coding agent, and image &amp; video studio.
+          </p>
+          <a id="hero-download" class="button primary" href="#download"
+            >Download for Mac <span aria-hidden="true">↓</span></a
+          >
+          <div class="platform">macOS · Apple silicon</div>
+        </div>
+        <div class="demo" aria-label="Interactive model selector preview">
+          <div class="window-bar">
+            <div class="window-controls" aria-hidden="true">
+              <i></i><i></i><i></i>
+            </div>
+            <span>crackedcode</span><span class="preview-label">Preview</span>
+          </div>
+          <div class="editor-surface">
+            <div class="editor-rail" aria-hidden="true">
+              <span>▱</span><span>⌕</span><span>⑂</span
+              ><span class="rail-active">▱<br />▱</span>
+            </div>
+            <div class="editor-main">
+              <div class="editor-tab">
+                <span>workspace</span><span class="file-tab">app.ts</span>
+              </div>
+              <div class="code-lines" aria-hidden="true">
+                <span><i>1</i><b>type</b> LocalModel = {</span>
+                <span><i>2</i> name: <em>string</em>;</span>
+                <span><i>3</i> format: <em>"GGUF"</em> | <em>"MLX"</em>;</span>
+                <span><i>4</i>};</span>
+                <span><i>5</i>&nbsp;</span>
+                <span><i>6</i><b>export function</b> selectModel(</span>
+                <span><i>7</i> models: LocalModel[],</span>
+                <span><i>8</i> name: <em>string</em></span>
+                <span><i>9</i>) {</span>
+                <span><i>10</i> <b>return</b> models.find(</span>
+                <span><i>11</i> model =&gt; model.name === name</span>
+                <span><i>12</i> );</span>
+                <span><i>13</i>}</span>
+              </div>
+              <div class="selector">
+                <div class="selector-heading">
+                  <span>Choose a local model</span
+                  ><button
+                    id="motion"
+                    aria-label="Pause model animation"
+                    aria-pressed="false"
+                  >
+                    <span aria-hidden="true">Ⅱ</span>
+                  </button>
+                </div>
+                <div
+                  class="selector-tabs"
+                  role="tablist"
+                  aria-label="Preview model type"
+                >
+                  <button
+                    role="tab"
+                    id="tab-all"
+                    aria-selected="true"
+                    data-kind="all"
+                  >
+                    All</button
+                  ><button
+                    role="tab"
+                    id="tab-coding"
+                    aria-selected="false"
+                    data-kind="coding"
+                  >
+                    Coding</button
+                  ><button
+                    role="tab"
+                    id="tab-image"
+                    aria-selected="false"
+                    data-kind="image"
+                  >
+                    Image</button
+                  ><button
+                    role="tab"
+                    id="tab-video"
+                    aria-selected="false"
+                    data-kind="video"
+                  >
+                    Video
+                  </button>
+                </div>
+                <div
+                  class="reel"
+                  role="tabpanel"
+                  aria-label="Example models"
+                  tabindex="0"
+                >
+                  <div class="reel-focus" aria-hidden="true"></div>
+                  <div id="model-track" class="model-track"></div>
+                </div>
+                <div class="selector-footer">
+                  <span id="selection-name">Qwen3.8 27B</span
+                  ><span>On device</span>
+                </div>
+              </div>
+              <div class="demo-status">
+                <span>Models downloaded separately</span><span>GGUF / MLX</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section
+        id="workspace"
+        class="workspace wrap"
+        aria-labelledby="workspace-title"
+      >
+        <div class="section-intro">
+          <h2 id="workspace-title">Coding, images <br />&amp; video.</h2>
+          <p>
+            Use familiar editor tools alongside local inference. Model
+            discovery, downloads, and hardware estimates are built in.
+          </p>
+        </div>
+        <div class="workflow-list">
+          <article>
+            <span class="type-icon" aria-hidden="true">&lt;/&gt;</span>
+            <div>
+              <h3>Build with an agent</h3>
+              <p>
+                Open your project, review proposed edits, and run approved
+                checks. Resume interrupted tasks or restore a checkpoint.
+              </p>
+              <span class="formats">GGUF · MLX · supported vision models</span>
+            </div>
+          </article>
+          <article>
+            <span class="type-icon" aria-hidden="true">▧</span>
+            <div>
+              <h3>Generate images</h3>
+              <p>
+                Describe an image and add references in Create. Download a
+                supported model pack with its required components.
+              </p>
+              <span class="formats">FLUX.2 Klein 4B</span>
+            </div>
+          </article>
+          <article>
+            <span class="type-icon" aria-hidden="true">▤</span>
+            <div>
+              <h3>Generate video</h3>
+              <p>
+                Turn a prompt or starting image into video. Keep outputs in the
+                same workspace, with local playback and export.
+              </p>
+              <span class="formats">LTX-2.3 · supported MLX pipeline</span>
+            </div>
+          </article>
+        </div>
+      </section>
+      <section class="library wrap" aria-labelledby="library-title">
+        <div>
+          <h2 id="library-title">Model library</h2>
+          <p>
+            The library reads new releases from Hugging Face. Filter by Coding,
+            Image, or Video, then check format, memory, and runtime support
+            before downloading.
+          </p>
+          <p class="quiet">
+            Memory fit is an estimate. A model also needs a supported
+            architecture and pipeline. The selector above is a preview, not a
+            compatibility result for your computer.
+          </p>
+        </div>
+        <div class="library-lines">
+          <div>
+            <span>Discovery</span><strong>Live Hugging Face catalog</strong>
+          </div>
+          <div>
+            <span>Downloads</span><strong>Pause, resume, verify</strong>
+          </div>
+          <div><span>Setup</span><strong>Managed runtimes</strong></div>
+          <div><span>Inference</span><strong>Local after download</strong></div>
+        </div>
+      </section>
+      <section
+        id="requirements"
+        class="requirements wrap"
+        aria-labelledby="requirements-title"
+      >
+        <h2 id="requirements-title">System requirements</h2>
+        <div
+          class="requirements-table"
+          role="table"
+          aria-label="System requirements"
+        >
+          <div role="row">
+            <span role="columnheader">Feature</span
+            ><span role="columnheader">Requirements</span>
+          </div>
+          <div role="row">
+            <strong role="cell">Editor &amp; coding</strong
+            ><span role="cell"
+              >Apple silicon · macOS 14+ · 8 GB RAM minimum. Larger models need
+              more memory.</span
+            >
+          </div>
+          <div role="row">
+            <strong role="cell">Image generation</strong
+            ><span role="cell"
+              >Apple silicon · macOS 26+ · 24 GB RAM estimated for the supported
+              image pack.</span
+            >
+          </div>
+          <div role="row">
+            <strong role="cell">Video generation</strong
+            ><span role="cell"
+              >Apple silicon · macOS 26+ · 64 GB RAM estimated for the supported
+              video pipeline.</span
+            >
+          </div>
+          <div role="row">
+            <strong role="cell">Storage &amp; internet</strong
+            ><span role="cell"
+              >Internet is needed for initial downloads. Models and runtime
+              components can use tens of gigabytes; the app checks available
+              space.</span
+            >
+          </div>
+        </div>
+        <details>
+          <summary>What stays local?</summary>
+          <p>
+            Chats, project files, downloaded models, and generated media are
+            stored on your computer. Web search and document browsing contact
+            internet services when enabled. Model downloads contact their public
+            hosts. There is no chat cloud sync.
+          </p>
+        </details>
+        <details>
+          <summary>Do I need Python, LM Studio, or ComfyUI?</summary>
+          <p>
+            The app manages its inference runtimes. Those tools are not
+            required. Your coding projects can still need their own compilers,
+            language runtimes, or dependencies.
+          </p>
+        </details>
+        <details>
+          <summary>Can every model in the library run?</summary>
+          <p>
+            No. Discovery includes models that need an unsupported architecture
+            or pipeline. The app shows a reason when a model cannot run.
+            Hardware estimates do not guarantee speed, coding quality, or
+            character consistency.
+          </p>
+        </details>
+        <details>
+          <summary>How reliable is video generation?</summary>
+          <p>
+            Video generation is experimental. Longer clips can drift or lose the
+            subject, even with a trained character. Review each result; exact
+            face and body consistency is not guaranteed.
+          </p>
+        </details>
+      </section>
+      <section
+        id="download"
+        class="download wrap"
+        aria-labelledby="download-title"
+      >
+        <div>
+          <h2 id="download-title">crackedcode for Mac</h2>
+          <p id="release-status">Public download is being qualified.</p>
+          <p class="quiet" id="release-note">
+            The download will appear after Developer ID signing, notarization,
+            and clean-install checks pass.
+          </p>
+        </div>
+        <div class="download-action">
+          <a id="download-link" class="button primary" hidden
+            >Download for Apple silicon</a
+          ><span id="download-pending" class="button unavailable"
+            >Download not available yet</span
+          ><a id="checksum-link" hidden>SHA-256 checksum</a
+          ><span class="quiet" id="release-version">macOS · Apple silicon</span>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <a class="wordmark" href="#">crackedcode</a
+      ><span>Built by Stark Labs</span
+      ><a href="#requirements">Requirements &amp; privacy</a>
+    </footer>
+  </body>
+</html>

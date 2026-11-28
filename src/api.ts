@@ -1,0 +1,121 @@
+export let clientToken = "";
+export const setToken = (token: string) => {
+  clientToken = token;
+};
+export async function api<T = any>(
+  route: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const r = await fetch("/api" + route, {
+    ...options,
+    headers: {
+      "Content-Type": "application/json",
+      "X-Crackedcode-Client": clientToken,
+      ...options.headers,
+    },
+  });
+  const data = await r.json();
+  if (!r.ok) throw new Error(data.error || "Request failed");
+  return data;
+}
+export const post = <T = any>(route: string, data: unknown = {}) =>
+  api<T>(route, { method: "POST", body: JSON.stringify(data) });
+export async function copyText(text: string): Promise<void> {
+  try {
+    if (window.crackedcodeWorkbench?.copyText)
+      await window.crackedcodeWorkbench.copyText(text);
+    else await navigator.clipboard.writeText(text);
+  } catch (error) {
+    window.dispatchEvent(
+      new CustomEvent("crackedcode-copy-error", {
+        detail: (error as Error).message || "Could not copy text",
+      }),
+    );
+  }
+}
+export type Message = {
+  id: string;
+  role: "user" | "assistant" | "error";
+  turnId?: string;
+  content: string;
+  model?: string;
+  contextFile?: string;
+  createdAt: number;
+  interrupted?: boolean;
+};
+export type Chat = {
+  id: string;
+  title: string;
+  workspace: string;
+  modelId: string;
+  messages: Message[];
+  events?: Activity[];
+  tasks?: CodingTask[];
+  createdAt: number;
+  updatedAt: number;
+};
+export type CodingTask = {
+  id:string; objective:string; status:string; verification?:string; turnIds:string[];
+  plan:string[]; changes:{path:string;status:string;rollbackBlocked?:string}[];
+  checks:{id:string;command:string;status:string;output?:string;exitCode?:number;stale?:boolean}[];
+  contextFiles?:{path:string;hash:string;line:number}[];
+  context?:{inputTokens:number;outputTokens:number;contextTokens:number;removedMessages:number};
+  index?:{files:number;limited:boolean};
+  rollback?:{status:string;error?:string};
+};
+export type Model = {
+  toolCheck?: { passed: boolean; detail: string; checkedAt: number };
+  id: string;
+  name: string;
+  filename: string;
+  format: string;
+  source: string;
+  size: number;
+  memoryGB: number;
+  compatible: boolean;
+  unavailable?: string;
+  path: string;
+  projector?: string;
+  vision?: boolean;
+  architecture?: string;
+};
+export type Entry = { name: string; path: string; directory: boolean };
+export type FileTab = {
+  path: string;
+  content: string;
+  saved: string;
+  hash: string;
+};
+export type Proposal = {
+  id: string;
+  path: string;
+  before: string | null;
+  after: string;
+  status: string;
+};
+export type Activity = {
+  turnId?: string;
+  type: string;
+  name?: string;
+  status?: string;
+  arguments?: string;
+  result?: unknown;
+  proposal?: Proposal;
+  id?: string;
+  command?: string;
+  url?: string;
+  title?: string;
+  image?: string;
+  createdAt?: number;
+};
+declare global {
+  interface Window {
+    crackedcodeSection?: "media" | "library";
+    crackedcode?: { chooseFolder: () => Promise<string | null> };
+    crackedcodeWorkbench?: {
+      post: (message: Record<string, unknown>) => void;
+      copyText: (text: string) => Promise<void>;
+    };
+    MonacoEnvironment?: any;
+  }
+}
