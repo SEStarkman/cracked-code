@@ -70,6 +70,19 @@ try {
   assert.equal(data.models.models.length, 0);
   report.checks.signedExtensionHostAndBackend = true;
   report.checks.emptyStorage = true;
+  if (process.argv.includes("--updates")) {
+    await agent.evaluate(() => fetch("/api/settings", {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({offline:true}),
+    }));
+    await p.keyboard.press("Meta+Shift+P");
+    const command = p.locator(".quick-input-widget input");
+    await command.fill(">crackedcode: Check for Updates");
+    await command.press("Enter");
+    await p.getByText("Update checks are unavailable in Offline mode.", {exact:true}).waitFor();
+    report.checks.nativeUpdateCommandRespectsOffline = true;
+  }
+
   await p.screenshot({ path: root + "/startup.png" });
   assert.equal(await bundleHash(app), report.bundleSha256);
   report.passed = true;
