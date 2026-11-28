@@ -131,6 +131,11 @@
         "title": "Open Model Library",
         "category": "crackedcode",
         "icon": "$(library)"
+      },
+      {
+        "command": "crackedcode.checkForUpdates",
+        "title": "Check for Updates",
+        "category": "crackedcode"
       }
     ],
     "keybindings": [
@@ -212,6 +217,12 @@
           "type": "boolean",
           "default": true,
           "description": "Show the local agent when opening a workspace."
+        },
+        "crackedcode.checkForUpdates": {
+          "type": "boolean",
+          "default": true,
+          "scope": "application",
+          "description": "Check for published app releases once per day while online."
         }
       }
     }

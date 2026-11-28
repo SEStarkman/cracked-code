@@ -239,10 +239,28 @@ class AgentView {
                 );
             }
           }
-          if(m.route==="/api/tasks/rollback"&&m.method==="POST"){
-            const {id}=JSON.parse(m.body||"{}");const {task,session}=backend.tasks.findTask(id);
-            const targets=await Promise.all(task.changes.map(async c=>[path.join(session.workspace,c.path),await backend.workspace.resolveFile(session.workspace,c.path,{create:true,agent:true})]));
-            if(vscode.workspace.textDocuments.some(d=>d.isDirty&&targets.some(paths=>paths.includes(d.uri.fsPath))))throw Error("Save or revert unsaved files before restoring this checkpoint");
+          if (m.route === "/api/tasks/rollback" && m.method === "POST") {
+            const { id } = JSON.parse(m.body || "{}");
+            const { task, session } = backend.tasks.findTask(id);
+            const targets = await Promise.all(
+              task.changes.map(async (c) => [
+                path.join(session.workspace, c.path),
+                await backend.workspace.resolveFile(session.workspace, c.path, {
+                  create: true,
+                  agent: true,
+                }),
+              ]),
+            );
+            if (
+              vscode.workspace.textDocuments.some(
+                (d) =>
+                  d.isDirty &&
+                  targets.some((paths) => paths.includes(d.uri.fsPath)),
+              )
+            )
+              throw Error(
+                "Save or revert unsaved files before restoring this checkpoint",
+              );
           }
           if (m.route === "/api/models/load" && m.method === "POST")
             provider.send("model-loading", {
@@ -350,7 +368,9 @@ class AgentView {
             );
           }
           if (m.command === "library-media")
-            await vscode.commands.executeCommand("crackedcode.create",{kind:m.kind});
+            await vscode.commands.executeCommand("crackedcode.create", {
+              kind: m.kind,
+            });
           if (m.command === "review") await review(m.id);
           if (m.command === "open-file") {
             const target = await backend.workspace.resolveFile(
@@ -550,30 +570,96 @@ async function activate(ctx) {
   endpoint = "http://127.0.0.1:" + server.address().port;
   token = (await request("/api/bootstrap")).clientToken;
   await post("/api/workspace", { path: workspace() });
+  const { createReleaseChecker } = await load("release-check.mjs");
+  const releaseChecker = createReleaseChecker({
+    currentVersion: context.extension.packageJSON.version,
+    state: context.globalState,
+    offline: async () => (await request("/api/bootstrap")).offline !== false,
+    enabled: () =>
+      vscode.workspace
+        .getConfiguration("crackedcode")
+        .get("checkForUpdates", true),
+    log: (message) => output.appendLine(message),
+    notify: async (status, release) => {
+      if (status === "available") {
+        const choice = await vscode.window.showInformationMessage(
+          `crackedcode ${release.version} is available.`,
+          "View Release",
+          "Download",
+        );
+        if (choice)
+          await vscode.env.openExternal(
+            vscode.Uri.parse(
+              choice === "Download"
+                ? release.artifact
+                : release.repository + "#install",
+            ),
+          );
+      } else {
+        const messages = {
+          current: "You’re using the latest published crackedcode version.",
+          offline: "Update checks are unavailable in Offline mode.",
+          unsupported:
+            "Published app updates currently support Apple silicon macOS only.",
+          unavailable: "Could not check for updates. Try again later.",
+        };
+        await vscode.window.showInformationMessage(messages[status]);
+      }
+    },
+  });
+  context.subscriptions.push(
+    releaseChecker,
+    vscode.commands.registerCommand("crackedcode.checkForUpdates", () =>
+      releaseChecker.check(true),
+    ),
+  );
+  // Isolated QA and source-development sessions must not poll the public service.
+  if (
+    process.env.CRACKEDCODE_ISOLATED !== "1" &&
+    context.extensionMode === vscode.ExtensionMode.Production
+  ) {
+    const initial = setTimeout(() => void releaseChecker.check(), 15000);
+    const periodic = setInterval(
+      () => void releaseChecker.check(),
+      60 * 60 * 1000,
+    );
+    context.subscriptions.push({
+      dispose() {
+        clearTimeout(initial);
+        clearInterval(periodic);
+      },
+    });
+  }
+
   provider = new AgentView();
   const creator = new AgentView("media");
   context.subscriptions.push(
-    vscode.commands.registerCommand("crackedcode.create", async (options={}) => {
-      if (creator.view) {
-        creator.view.reveal(vscode.ViewColumn.Active);
-        if(["image","video"].includes(options.kind))creator.send("media-kind",{kind:options.kind});
-        return;
-      }
-      const panel = vscode.window.createWebviewPanel(
-        "crackedcode.create",
-        "Create",
-        vscode.ViewColumn.Active,
-        {
-          enableScripts: true,
-          retainContextWhenHidden: true,
-          localResourceRoots: [
-            vscode.Uri.joinPath(context.extensionUri, "media"),
-          ],
-        },
-      );
-      await creator.resolveWebviewView(panel);
-      if(["image","video"].includes(options.kind))creator.send("media-kind",{kind:options.kind});
-    }),
+    vscode.commands.registerCommand(
+      "crackedcode.create",
+      async (options = {}) => {
+        if (creator.view) {
+          creator.view.reveal(vscode.ViewColumn.Active);
+          if (["image", "video"].includes(options.kind))
+            creator.send("media-kind", { kind: options.kind });
+          return;
+        }
+        const panel = vscode.window.createWebviewPanel(
+          "crackedcode.create",
+          "Create",
+          vscode.ViewColumn.Active,
+          {
+            enableScripts: true,
+            retainContextWhenHidden: true,
+            localResourceRoots: [
+              vscode.Uri.joinPath(context.extensionUri, "media"),
+            ],
+          },
+        );
+        await creator.resolveWebviewView(panel);
+        if (["image", "video"].includes(options.kind))
+          creator.send("media-kind", { kind: options.kind });
+      },
+    ),
   );
   context.subscriptions.push(
     vscode.window.registerWebviewViewProvider(

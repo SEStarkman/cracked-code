@@ -28,22 +28,19 @@ const report = { root, checks: {} };
 try {
   await page.goto("http://127.0.0.1:5180");
   await page.getByRole("heading", { level: 1 }).waitFor();
+  const repository = "https://github.com/SEStarkman/cracked-code";
+  assert.equal(
+    await page.locator("#hero-repository").getAttribute("href"),
+    repository,
+  );
   assert.equal(
     await page
-      .getByRole("link", { name: "Download for Apple silicon", exact: true })
-      .count(),
-    0,
+      .getByRole("link", { name: "Installation instructions" })
+      .getAttribute("href"),
+    repository + "#install",
   );
-  assert.ok(
-    await page
-      .getByText("Download not available yet", { exact: true })
-      .isVisible(),
-  );
-  assert.equal(
-    await page.locator("#hero-download").getAttribute("href"),
-    "#download",
-  );
-  report.checks.unqualifiedDownloadUnavailable = true;
+  assert.equal(await page.locator('a[href$=".zip"]').count(), 0);
+  report.checks.repositoryFirstActions = true;
   const first = await page.locator("#selection-name").innerText();
   await page.waitForTimeout(2800);
   assert.notEqual(await page.locator("#selection-name").innerText(), first);
@@ -109,64 +106,6 @@ try {
       .isVisible(),
   );
   report.checks.requirementsDisclosure = true;
-  await page.route("**/release.json", (r) =>
-    r.fulfill({
-      json: {
-        status: "released",
-        version: "0.12.0",
-        distributionAllowed: true,
-        signing: "Developer ID",
-        notarized: true,
-        freshInstallPassed: false,
-        sha256: "a".repeat(64),
-        platform: "darwin",
-        arch: "arm64",
-        artifact: "https://example.com/a.zip",
-        checksum: "https://example.com/a.sha256",
-        manifest: "https://example.com/a.json",
-      },
-    }),
-  );
-  await page.reload();
-  assert.equal(await page.locator("#download-link").isVisible(), false);
-  assert.equal(
-    await page.locator("#hero-download").getAttribute("href"),
-    "#download",
-  );
-  report.checks.incompleteReleaseRejected = true;
-  await page.unroute("**/release.json");
-  await page.route("**/release.json", (r) =>
-    r.fulfill({
-      json: {
-        status: "released",
-        version: "0.12.0",
-        distributionAllowed: true,
-        signing: "Developer ID",
-        notarized: true,
-        freshInstallPassed: true,
-        sha256: "a".repeat(64),
-        platform: "darwin",
-        arch: "arm64",
-        artifact: "https://example.com/a.zip",
-        checksum: "https://example.com/a.sha256",
-        manifest: "https://example.com/a.json",
-      },
-    }),
-  );
-  await page.reload();
-  await page
-    .getByRole("link", { name: "Download for Apple silicon", exact: true })
-    .waitFor();
-  assert.equal(
-    await page.locator("#download-link").getAttribute("href"),
-    "https://example.com/a.zip",
-  );
-  assert.equal(
-    await page.locator("#hero-download").getAttribute("href"),
-    "https://example.com/a.zip",
-  );
-  report.checks.qualifiedManifestEnablesLink = true;
-  await page.unroute("**/release.json");
   assert.deepEqual(errors, []);
   report.checks.noBrowserErrors = true;
   report.passed = true;
