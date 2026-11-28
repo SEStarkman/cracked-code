@@ -75,7 +75,8 @@ try {
       method: "POST", headers: {"Content-Type":"application/json"},
       body: JSON.stringify({offline:true}),
     }));
-    await p.keyboard.press("Meta+Shift+P");
+    await p.locator(".part.editor").click({position:{x:30,y:80}});
+    await p.keyboard.press("F1");
     const command = p.locator(".quick-input-widget input");
     await command.fill(">crackedcode: Check for Updates");
     await command.press("Enter");

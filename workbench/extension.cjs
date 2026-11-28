@@ -584,7 +584,7 @@ async function activate(ctx) {
       if (status === "available") {
         const choice = await vscode.window.showInformationMessage(
           `crackedcode ${release.version} is available.`,
-          "View Release",
+          "View on GitHub",
           "Download",
         );
         if (choice)

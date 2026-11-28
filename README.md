@@ -39,7 +39,7 @@ npm run workbench
 
 ### Updates
 
-The new source includes online release checks and **crackedcode: Check for Updates** in the Command Palette. When a newer qualified version is published, it offers a download. Checks respect Offline mode and can be disabled in Settings → crackedcode → Check for Updates. Development builds check only when you run the command.
+The new source includes online release checks and **crackedcode: Check for Updates** in the Command Palette. When a newer qualified version is published, it offers a download. Checks respect Offline mode and can be disabled in Settings → crackedcode → Check for Updates. Extension development and isolated test sessions check only when you run the command.
 
 The existing 0.12.0 preview predates this checker: install an updater-enabled build once to receive future notifications. Automatic in-place installation is not enabled yet. A commit to `main` alone is not a downloadable release; maintainers must publish a qualified version.
 | Feature | Requirements |
