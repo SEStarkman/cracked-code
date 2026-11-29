@@ -109,6 +109,7 @@ async function videoHardware() {
   return {memoryGB:os.totalmem()/1024**3,codingMemoryGB};
 }
 export async function nativeMediaStatus() {
+  await fs.mkdir(root, { recursive: true });
   await syncMediaPacks();
   const hw=hardwareInfo(),codingMemoryGB=(await videoHardware()).codingMemoryGB,diskBytes=(await diskInfo(root)).availableBytes;
   const {characterRuntimeStatus}=await import('./character-training.mjs'),runtime=await characterRuntimeStatus();

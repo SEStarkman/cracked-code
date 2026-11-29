@@ -15,6 +15,12 @@ const plan = input => m.nativeMediaPlan(input, {memoryGB:256});
 const media = await import("../server/media.mjs");
 const { state } = await import("../server/state.mjs");
 const reference = crypto.randomUUID();
+test("the library can read media status before the first download", async () => {
+  await assert.rejects(fs.access(m.nativeRoot), { code: "ENOENT" });
+  const status = await m.nativeMediaStatus();
+  assert.ok(status.packs.length > 0);
+  assert.ok(status.packs.every(pack => !pack.filesInstalled));
+});
 test("native routing chooses complete packs and automatic bounded defaults", () => {
   const image = plan({
     kind: "image",
