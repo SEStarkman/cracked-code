@@ -1,6 +1,8 @@
 {
   "schema": 1,
-  "version": "0.12.0",
+  "version": "0.13.0",
   "channel": "stable",
-  "platforms": ["darwin-arm64"]
+  "platforms": [
+    "darwin-arm64"
+  ]
 }

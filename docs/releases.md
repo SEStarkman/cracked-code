@@ -1,6 +1,6 @@
 # Releases
 
-Normal users download a ready-to-run app; they do not need to compile the repository. The website currently links a qualified Mac preview. Source availability and binary distribution are separate.
+Publish signed Apple silicon builds to [GitHub Releases](https://github.com/SEStarkman/cracked-code/releases). The README links to the Mac ZIP on the latest stable release.
 
 ## Native builds
 
@@ -33,8 +33,35 @@ Signing changes the bundle digest: qualify the signed/stapled bundle again. `scr
 
 `ci/desktop-release.json` selects the canonical desktop version and must match the package/extension version. Use `npm run release:version -- X.Y.Z` for a new desktop source. Published version/source/artifact identities are immutable. Retries reuse the same bytes; corrective releases use a higher version.
 
-Concourse remains the maintainer release orchestrator. GitHub source checks require no deployment credentials. Website and release publication need separately configured maintainer access; see [CI setup](../ci/README.md). Native building/testing needs a macOS executor; Xcode Cloud is optional.
+Choose a higher version, merge its source into `main`, and build and qualify that exact commit. Publish a stable release tagged `vX.Y.Z`. Each release uses the asset name `crackedcode-macos-arm64.zip`, which keeps the README download link valid across versions.
 
-Release notifications are implemented in `server/release-check.mjs` and registered by the native extension. Packaged production builds check the public qualified `release.json` once per day while online. The Command Palette exposes **crackedcode: Check for Updates**; Settings can disable background checks. It offers the official download and never executes or installs remote code. Offline, isolated and development sessions do not poll automatically. The existing 0.12.0 binary predates this behavior and needs a new qualified build installed once.
+After running the packaging and archive checks above, set `ZIP` and `MANIFEST` to the *release* ZIP and its generated public manifest. The following commands bind the release to the qualified commit and verify the uploaded archive before making it visible.
 
-Automatic in-place desktop updates are prepared but disabled in `ci/release-config.json`. Activation requires a verified HTTPS metadata service, exact signed bootstrap/successor releases, and a real upgrade test preserving chats, models, dirty buffers and active-job behavior. The existing preview has no update URL and needs one manual bootstrap installation. Do not advertise automatic updates as available until this is verified.
+```sh
+set -eu
+REPO=SEStarkman/cracked-code
+TAG="v$(jq -er .version "$MANIFEST")"
+COMMIT=$(jq -er .sourceCommit "$MANIFEST")
+SHA=$(jq -er .zipSha256 "$MANIFEST")
+jq -e '.distributionAllowed and .notarized and .archiveInstall.passed and .freshInstallPassed' "$MANIFEST" >/dev/null
+git fetch origin main
+git merge-base --is-ancestor "$COMMIT" origin/main
+test "v$(git show "$COMMIT:package.json" | jq -r .version)" = "$TAG"
+test "$(shasum -a 256 "$ZIP" | cut -d ' ' -f1)" = "$SHA"
+OUT=$(mktemp -d .tmp/github-release-XXXXXX)
+NAME=crackedcode-macos-arm64.zip
+cp "$ZIP" "$OUT/$NAME"
+cp "$MANIFEST" "$OUT/manifest.json"
+printf '%s  %s\n' "$SHA" "$NAME" > "$OUT/SHA256SUMS"
+git tag "$TAG" "$COMMIT"
+git push origin "refs/tags/$TAG"
+gh release create "$TAG" --repo "$REPO" --verify-tag --draft --title "crackedcode ${TAG#v}" --generate-notes "$OUT/$NAME" "$OUT/SHA256SUMS" "$OUT/manifest.json"
+test "$(gh release view "$TAG" --repo "$REPO" --json assets --jq '.assets[] | select(.name == "crackedcode-macos-arm64.zip") | .digest')" = "sha256:$SHA"
+gh release edit "$TAG" --repo "$REPO" --draft=false --latest
+```
+
+If upload is interrupted, resume the existing draft with the same qualified files. Before announcing it, download the ZIP through the README link and verify its SHA-256 against the release manifest.
+
+## What users see
+
+The packaged app checks GitHub’s latest stable release on startup and periodically while open, at most once per day while online. Users can also run **crackedcode: Check for Updates** from the Command Palette. A new version with a complete Mac asset offers **View on GitHub** and **Download**. Installation is a user action. Offline mode skips the request, and Settings can disable background checks. The original 0.12.0 preview needs one manual upgrade to receive future notifications.

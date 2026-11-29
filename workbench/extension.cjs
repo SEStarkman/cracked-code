@@ -592,7 +592,7 @@ async function activate(ctx) {
             vscode.Uri.parse(
               choice === "Download"
                 ? release.artifact
-                : release.repository + "#install",
+                : release.releasePage,
             ),
           );
       } else {

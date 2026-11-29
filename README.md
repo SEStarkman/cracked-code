@@ -39,9 +39,10 @@ npm run workbench
 
 ### Updates
 
-The new source includes online release checks and **crackedcode: Check for Updates** in the Command Palette. When a newer qualified version is published, it offers a download. Checks respect Offline mode and can be disabled in Settings → crackedcode → Check for Updates. Extension development and isolated test sessions check only when you run the command.
+Version 0.13.0 and later check GitHub Releases while online. When a newer Mac build is available, crackedcode offers to open its release notes or download the ZIP. You can also run **crackedcode: Check for Updates** from the Command Palette. Control background checks in Settings → crackedcode → Check for Updates.
 
-The existing 0.12.0 preview predates this checker: install an updater-enabled build once to receive future notifications. Automatic in-place installation is not enabled yet. A commit to `main` alone is not a downloadable release; maintainers must publish a qualified version.
+If you have the original 0.12.0 preview, install an updater-enabled release once to receive future notifications.
+
 | Feature | Requirements |
 | --- | --- |
 | Editor and coding | Apple silicon, macOS 14+, at least 8 GB RAM; model requirements vary |
@@ -71,7 +72,6 @@ No API key or `.env` file is required. The native build downloads checksum-pinne
 - [Architecture](docs/architecture.md): source layout and process boundaries.
 - [Contributing](CONTRIBUTING.md): development commands and meaningful tests.
 - [Release process](docs/releases.md): native qualification, signing, downloads and updates.
-- [Concourse deployment](ci/README.md): maintainer-only website/release infrastructure.
 
 Chats, models and generated media live outside the app bundle in local application storage. Nothing is synced to a crackedcode cloud service. Online tools and downloads contact their respective services; offline mode blocks external tools and downloads. See the [storage and tools guide](docs/user-guide.md).
 
