@@ -4,7 +4,7 @@ Start with an issue describing the behavior you want to change. For a bug, inclu
 
 ## Local setup
 
-Use Node.js 24+ and npm. No cloud account, API key or `.env` file is required for source checks.
+Clone this repository and use Node.js 24+ and npm. Building the native app requires an Apple silicon Mac and the Xcode Command Line Tools. No cloud account, API key or `.env` file is required for source checks.
 
 ```sh
 npm ci
