@@ -28,6 +28,7 @@ const root = path.resolve(
 await fs.mkdir(root + "/Applications", { recursive: true });
 execFileSync("/bin/cp", ["-cRp", source, app]);
 await fs.mkdir(root + "/workspace");
+await fs.mkdir(".tmp/media-library", { recursive: true });
 await fs.writeFile(".tmp/media-library/latest-root.txt", root);
 const catalog = JSON.parse(
     await fs.readFile("server/native-media-catalog.json", "utf8"),
