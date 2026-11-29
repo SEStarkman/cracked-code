@@ -4,22 +4,11 @@ A local AI coding IDE built on VSCodium / Code - OSS, with an integrated model l
 
 [Website](https://starklabs-crackedcode.web.app) · [User guide](docs/user-guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
-## What works
-
-- Native editor tabs, split views, terminal, Git, debugging and Open VSX extensions.
-- Local GGUF and supported MLX text/vision models, with downloads from the Hugging Face Hub.
-- Coding agents with reviewed edits, approved commands, project context, checkpoints and rollback.
-- Persistent local chats, documentation/web tools, and an isolated browser.
-- Local image/video generation, reference images and character workflows.
-- Model requirements that distinguish memory/disk limits, missing tools and unsupported engines.
-
-The app is in preview. Model accuracy varies; character consistency and longer-video quality remain experimental. A model appearing in discovery does not mean its architecture or checkpoint format is supported.
-
 ## Install
 
-### macOS (Apple silicon)
+### Mac with Apple silicon (macOS 14 or later)
 
-1. [Download crackedcode for Mac](https://starklabs-crackedcode.web.app/downloads/0.12.0/87fc1ca862ef2903af99233f6d870f9d7f2d77076c2ac4844ae93dc042b53842/crackedcode-0.12.0-macos-arm64-release.zip) (0.12.0 preview).
+1. [Download crackedcode for Mac](https://github.com/SEStarkman/cracked-code/releases/latest/download/crackedcode-macos-arm64.zip). The [release notes and checksum](https://github.com/SEStarkman/cracked-code/releases/latest) are available alongside the ZIP.
 2. Unzip it and move **crackedcode.app** to **Applications**.
 3. Open the app, then use **Model Library → Discover** to download a model.
 
@@ -42,6 +31,17 @@ npm run workbench
 Version 0.13.0 and later check GitHub Releases while online. When a newer Mac build is available, crackedcode offers to open its release notes or download the ZIP. You can also run **crackedcode: Check for Updates** from the Command Palette. Control background checks in Settings → crackedcode → Check for Updates.
 
 If you have the original 0.12.0 preview, install an updater-enabled release once to receive future notifications.
+
+## What works
+
+- Native editor tabs, split views, terminal, Git, debugging and Open VSX extensions.
+- Local GGUF and supported MLX text/vision models, with downloads from the Hugging Face Hub.
+- Coding agents with reviewed edits, approved commands, project context, checkpoints and rollback.
+- Persistent local chats, documentation/web tools, and an isolated browser.
+- Local image/video generation, reference images and character workflows.
+- Model requirements that distinguish memory/disk limits, missing tools and unsupported engines.
+
+The app is in preview. Model accuracy varies; character consistency and longer-video quality remain experimental. A model appearing in discovery does not mean its architecture or checkpoint format is supported.
 
 | Feature | Requirements |
 | --- | --- |
