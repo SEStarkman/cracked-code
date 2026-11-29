@@ -21,5 +21,5 @@ await fs.writeFile("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 console.log(
   "Selected",
   next,
-  "— commit before building; Concourse reserves it for that exact source.",
+  "— commit before building the signed GitHub release.",
 );

@@ -1,5 +1,6 @@
 // Release notifications only: never download or execute a remote payload.
-export const releaseFeed = "https://starklabs-crackedcode.web.app/release.json";
+export const releaseFeed =
+  "https://api.github.com/repos/SEStarkman/cracked-code/releases/latest";
 export const repository = "https://github.com/SEStarkman/cracked-code";
 const parts = (value) => {
   if (
@@ -19,28 +20,31 @@ export function compareVersions(a, b) {
   return 0;
 }
 export function qualifiedRelease(value) {
-  parts(value?.version);
+  const tag = value?.tag_name;
+  if (typeof tag !== "string" || !tag.startsWith("v"))
+    throw Error("Invalid release tag");
+  const version = tag.slice(1);
+  parts(version);
+  const releasePage = repository + "/releases/tag/" + tag;
+  const name = "crackedcode-macos-arm64.zip";
+  const artifact = repository + "/releases/download/" + tag + "/" + name;
   if (
-    value.status !== "released" ||
-    value.distributionAllowed !== true ||
-    value.signing !== "Developer ID" ||
-    value.notarized !== true ||
-    value.freshInstallPassed !== true ||
-    value.platform !== "darwin" ||
-    value.arch !== "arm64" ||
-    !/^[a-f0-9]{64}$/.test(value.sha256)
+    value.draft !== false ||
+    value.prerelease !== false ||
+    value.html_url !== releasePage ||
+    !Array.isArray(value.assets)
   )
-    throw Error("No qualified Mac release available");
-  const base = `https://starklabs-crackedcode.web.app/downloads/${value.version}/${value.sha256}/`;
-  const artifact =
-    base + `crackedcode-${value.version}-macos-arm64-release.zip`;
+    throw Error("Invalid public stable release");
+  const asset = value.assets.find((entry) => entry?.name === name);
   if (
-    value.artifact !== artifact ||
-    value.checksum !== artifact + ".sha256" ||
-    value.manifest !== base + "manifest.json"
+    asset?.state !== "uploaded" ||
+    asset.browser_download_url !== artifact ||
+    !Number.isSafeInteger(asset.size) ||
+    asset.size <= 0 ||
+    !/^sha256:[a-f0-9]{64}$/.test(asset.digest)
   )
-    throw Error("Untrusted release links");
-  return { version: value.version, artifact, repository };
+    throw Error("No complete Apple silicon download in this release");
+  return { version, artifact, releasePage };
 }
 export function createReleaseChecker({
   currentVersion,
@@ -82,7 +86,10 @@ export function createReleaseChecker({
             redirect: "error",
             signal: controller.signal,
             cache: "no-store",
-            headers: { Accept: "application/json" },
+            headers: {
+              Accept: "application/vnd.github+json",
+              "User-Agent": "crackedcode-release-check",
+            },
           });
           if (!response.ok) throw Error("Release service unavailable");
           const reader = response.body.getReader(),
@@ -93,7 +100,8 @@ export function createReleaseChecker({
               const { done, value: chunk } = await reader.read();
               if (done) break;
               size += chunk.byteLength;
-              if (size > 32768) throw Error("Release metadata is too large");
+              if (size > 256 * 1024)
+                throw Error("Release metadata is too large");
               chunks.push(Buffer.from(chunk));
             }
           } finally {

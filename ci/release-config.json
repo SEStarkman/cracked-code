@@ -13,10 +13,8 @@
     "url": "https://starklabs-crackedcode.web.app"
   },
   "ci": {
-    "platform": "concourse",
-    "team": "main",
-    "pipeline": "crackedcode",
-    "macExecutor": null
+    "platform": "github-actions",
+    "workflow": "checks.yml"
   },
   "mac": {
     "bundleId": "com.starklabs.crackedcode.workbench",
@@ -25,7 +23,7 @@
     "mediaMinimumOS": "26.0"
   },
   "downloads": {
-    "baseUrl": "https://starklabs-crackedcode.web.app/downloads",
+    "baseUrl": "https://github.com/SEStarkman/cracked-code/releases",
     "publicReleaseRequires": [
       "developer-id",
       "notarization",
@@ -33,8 +31,7 @@
       "clean-profile-coding",
       "cold-media-install",
       "character-video-qualification"
-    ],
-    "artifactBucket": "starklabs-crackedcode-release-artifacts"
+    ]
   },
   "updates": {
     "enabled": false,
