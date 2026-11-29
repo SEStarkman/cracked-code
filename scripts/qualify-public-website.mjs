@@ -61,14 +61,12 @@ try {
   assert.deepEqual(errors, []);
   report.checks.noBrowserErrors = true;
   if (release.status === "released") {
-    const link = page.getByRole("link", { name: /Download for Apple silicon/ });
-    await link.waitFor();
-    assert.match(
-      await page.locator("#release-status").innerText(),
-      /^Preview /,
+    assert.equal(
+      await page.locator("#hero-repository").getAttribute("href"),
+      "https://github.com/SEStarkman/cracked-code",
     );
-    report.checks.previewDisclosure = true;
-    assert.equal(await link.getAttribute("href"), release.artifact);
+    assert.equal(await page.locator('a[href$=".zip"]').count(), 0);
+    report.checks.repositoryFirstActions = true;
     const download = await page.request.get(release.artifact);
     assert.equal(download.status(), 200);
     const bytes = await download.body(),

@@ -2,7 +2,7 @@
 
 A local AI coding IDE built on VSCodium / Code - OSS, with an integrated model library and image/video generation.
 
-[Download](https://starklabs-crackedcode.web.app/#download) · [User guide](docs/user-guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
+[Website](https://starklabs-crackedcode.web.app) · [User guide](docs/user-guide.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md)
 
 ## What works
 
@@ -17,8 +17,31 @@ The app is in preview. Model accuracy varies; character consistency and longer-v
 
 ## Install
 
-Download the Mac archive from the website, unzip it, move `crackedcode.app` to Applications and open it. Download models through **Model Library → Discover**. Node.js, a user Python installation, LM Studio and ComfyUI are not required to run the packaged app.
+### macOS (Apple silicon)
 
+1. [Download crackedcode for Mac](https://starklabs-crackedcode.web.app/downloads/0.12.0/87fc1ca862ef2903af99233f6d870f9d7f2d77076c2ac4844ae93dc042b53842/crackedcode-0.12.0-macos-arm64-release.zip) (0.12.0 preview).
+2. Unzip it and move **crackedcode.app** to **Applications**.
+3. Open the app, then use **Model Library → Discover** to download a model.
+
+The app includes its runtimes. You do not need Node.js, Python, LM Studio, or ComfyUI to run the packaged app. Models download separately.
+
+### Build from source
+
+Requires Node.js 24+, npm, macOS on Apple silicon, and the command-line developer tools.
+
+```sh
+git clone https://github.com/SEStarkman/cracked-code.git
+cd cracked-code
+npm ci
+npm run workbench:build
+npm run workbench
+```
+
+### Updates
+
+The new source includes online release checks and **crackedcode: Check for Updates** in the Command Palette. When a newer qualified version is published, it offers a download. Checks respect Offline mode and can be disabled in Settings → crackedcode → Check for Updates. Extension development and isolated test sessions check only when you run the command.
+
+The existing 0.12.0 preview predates this checker: install an updater-enabled build once to receive future notifications. Automatic in-place installation is not enabled yet. A commit to `main` alone is not a downloadable release; maintainers must publish a qualified version.
 | Feature | Requirements |
 | --- | --- |
 | Editor and coding | Apple silicon, macOS 14+, at least 8 GB RAM; model requirements vary |

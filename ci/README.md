@@ -4,10 +4,10 @@ Source development needs no GCP/Firebase account, deployment credential, private
 
 ## Concourse
 
-Concourse coordinates website staging and qualified native-artifact publication. Use the standard `fly` CLI:
+Concourse coordinates website staging and qualified native-artifact publication. Maintainers install through the shared Concourse installer (public checkout needs no Git credential):
 
 ```sh
-bash ci/set-pipeline.sh -t YOUR_TARGET
+STARKLABS_CI_ROOT=/path/to/starklabs-ci bash ci/set-pipeline.sh --target YOUR_TARGET
 ```
 
 The source pipeline prepares website assets, validates a selected native candidate, and keeps production promotion manual. Installing changed pipeline source is a separate maintainer operation. The deployed pipeline may differ until installation is explicitly performed.
