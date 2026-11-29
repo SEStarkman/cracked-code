@@ -1,7 +1,0 @@
-{
-  "terraform": {
-    "version": "1.15.5",
-    "url": "https://releases.hashicorp.com/terraform/1.15.5/terraform_1.15.5_linux_amd64.zip",
-    "sha256": "702b2136af6728c8ff037f843dd2dbce2b7ad88786b7381d1d72aefa250f601c"
-  }
-}

@@ -81,17 +81,13 @@ export async function put(bucket, name, bytes) {
         (await r.text()).slice(0, 500),
     );
 }
-export async function get(bucket, name, { optional = false, generation } = {}) {
+export async function get(bucket, name, { optional = false } = {}) {
   const r = await fetch(
     "https://storage.googleapis.com/storage/v1/b/" +
       bucket +
       "/o/" +
       encodeURIComponent(name) +
-      "?" +
-      new URLSearchParams({
-        alt: "media",
-        ...(generation ? { generation } : {}),
-      }),
+      "?alt=media",
     {
       headers: {
         Authorization: "Bearer " + (await accessToken()),
@@ -102,68 +98,4 @@ export async function get(bucket, name, { optional = false, generation } = {}) {
   if (optional && r.status === 404) return null;
   if (!r.ok) throw Error("Artifact read failed " + r.status);
   return Buffer.from(await r.arrayBuffer());
-}
-export async function replaceIndex(bucket, name, bytes) {
-  const base =
-    "https://storage.googleapis.com/storage/v1/b/" +
-    bucket +
-    "/o/" +
-    encodeURIComponent(name);
-  const prior = await fetch(base, {
-    headers: { Authorization: "Bearer " + (await accessToken()) },
-  });
-  if (prior.status !== 404 && !prior.ok)
-    throw Error("Cannot read current release generation");
-  const generation = prior.ok ? (await prior.json()).generation : "0";
-  const r = await request(
-    "https://storage.googleapis.com/upload/storage/v1/b/" +
-      bucket +
-      "/o?" +
-      new URLSearchParams({
-        uploadType: "media",
-        name,
-        ifGenerationMatch: generation,
-      }),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: bytes,
-    },
-  );
-  return (await r.json()).generation;
-}
-
-// Compare-and-swap callers must validate the SAME generation they replace.
-export async function snapshot(bucket, name) {
-  const url =
-    "https://storage.googleapis.com/storage/v1/b/" +
-    bucket +
-    "/o/" +
-    encodeURIComponent(name);
-  const r = await fetch(url, {
-    headers: { Authorization: "Bearer " + (await accessToken()) },
-  });
-  if (r.status === 404) return { value: null, generation: "0" };
-  if (!r.ok) throw Error("Cannot inspect release generation");
-  const m = await r.json();
-  const bytes = await get(bucket, name, { generation: m.generation });
-  return { value: JSON.parse(bytes), generation: m.generation };
-}
-export async function compareAndSwap(bucket, name, value, generation) {
-  const r = await request(
-    "https://storage.googleapis.com/upload/storage/v1/b/" +
-      bucket +
-      "/o?" +
-      new URLSearchParams({
-        uploadType: "media",
-        name,
-        ifGenerationMatch: generation,
-      }),
-    {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(value),
-    },
-  );
-  return (await r.json()).generation;
 }
