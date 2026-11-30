@@ -66,6 +66,8 @@ jobs:
         working-directory: cracked code
     steps:
       - if: runner.os == 'Windows'
+        # Runs before checkout, so the job's working directory does not exist yet.
+        working-directory: .
         run: git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
