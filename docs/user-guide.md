@@ -65,7 +65,7 @@ The agent browser uses an isolated profile rather than your signed-in browser. O
 
 ## Storage and recovery
 
-Installed distributions use `~/Library/Application Support/crackedcode/` on macOS. Chats, tasks and review history use per-workspace extension storage. Models are under `User/globalStorage/starklabs.crackedcode-local/models/`; managed coding/media tools and outputs use the extension’s application storage.
+By default, editor data lives under `~/Library/Application Support/crackedcode/` on macOS, `%APPDATA%\crackedcode\` on Windows and `$XDG_CONFIG_HOME/crackedcode/` (usually `~/.config/crackedcode/`) on Linux. Chats, tasks and review history use per-workspace extension storage. Models are under `User/globalStorage/starklabs.crackedcode-local/models/`; managed coding/media tools and outputs use the extension’s application storage.
 
 Development builds can use the separate `crackedcode-workbench` profile. User data lives outside the app bundle and survives replacing it. Back up the profile if you need to preserve chats, settings, characters and models; deleting that profile removes its local data.
 
@@ -73,4 +73,4 @@ Restart restores chat history and editor layout. A missing saved model is report
 
 ## Limits
 
-Native distribution currently targets Apple silicon Macs. Other operating systems are not qualified. Projects still need their own build/language tools, even though local inference has managed runtimes. Discovery can list models requiring engines the app does not implement yet. See [releases](releases.md) for the difference between source checks, real-model tests and qualified public binaries.
+Desktop source builds target macOS, Windows and Linux on x64 and arm64. GGUF model fit depends on the available runtime, memory and disk space. MLX and native media generation require Apple silicon. Projects need their own language and build tools. See the [build and release guide](releases.md) for platform prerequisites.

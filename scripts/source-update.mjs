@@ -69,6 +69,11 @@ if (mode === "--restart") {
       npm_execpath: installed.npm,
       PATH: path.dirname(installed.node) + path.delimiter + process.env.PATH,
     };
+    // A GUI-launched editor can inherit npm/Electron production settings.
+    // The source checkout needs the compiler and the regular Electron startup path.
+    delete env.NODE_ENV;
+    delete env.ELECTRON_RUN_AS_NODE;
+    delete env.VSCODE_PORTABLE;
     // Installed system Node runs the verified tag. Never build from the user's open workspace.
     await run(
       installed.node,

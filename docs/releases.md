@@ -6,7 +6,7 @@ Use native Node.js 24.18+ (24.x), its bundled npm, Git, Python 3 and a C++ toolc
 
 - **macOS (Intel or Apple silicon)** — Install Xcode and its command-line tools. Select the installed Xcode with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` if the compiler cannot find the SDK.
 - **Windows (x64 or arm64)** — Install Visual Studio Build Tools with Desktop development with C++, the Windows SDK and Spectre-mitigated libraries for your architecture. Enable Windows long paths and Git long-path support if your checkout uses long filenames. Use a short checkout path and native PowerShell.
-- **Linux (x64 or arm64)** — Use a glibc desktop distribution. On Ubuntu 24.04 install dependencies with `sudo apt install build-essential pkg-config python3 libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools libgtk-3-0t64 libnss3 libasound2t64`. Run the installer in a graphical session.
+- **Linux (x64 or arm64)** — Use a glibc desktop distribution. On Ubuntu 24.04 install dependencies with `sudo apt install build-essential pkg-config python3 libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools libgtk-3-0t64 libnss3 libasound2t64 curl unzip`. On Ubuntu 24.04, run `sudo sh scripts/install-linux-sandbox.sh` once from the cloned repository before building. It installs the checksum-verified Electron sandbox helper in a root-owned directory so the editor can run as your user. Run the desktop installer in a graphical session.
 
 The [Code - OSS build guide](https://github.com/microsoft/vscode/wiki/How-to-Contribute#prerequisites) covers platform toolchain setup. The [README](../README.md) has the install and launch commands.
 

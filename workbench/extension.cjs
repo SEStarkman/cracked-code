@@ -497,6 +497,108 @@ class AgentView {
     this.send("focus");
   }
 }
+async function offerSourceUpdate(release) {
+  const helpers = path.join(context.extensionPath, "source-tools");
+  const paths = await import(
+    pathToFileURL(path.join(helpers, "source-paths.mjs")).href
+  ).catch(() => null);
+  const installed = await paths?.readInstalled().catch(() => null);
+  const staged =
+    installed &&
+    backend.release.compareVersions(installed.version, release.version) >= 0;
+  const action = staged ? "Restart to update" : "Install and restart";
+  const choice = await vscode.window.showInformationMessage(
+    "crackedcode " + release.version + " is available.",
+    ...(installed ? [action] : []),
+    "View release",
+  );
+  if (choice === "View release") {
+    await vscode.env.openExternal(vscode.Uri.parse(release.releasePage));
+    return;
+  }
+  if (choice !== action || !installed) return;
+
+  const helper = path.join(helpers, "source-update.mjs");
+  const { spawn } = require("node:child_process");
+  try {
+    if (!staged) {
+      if ((await request("/api/bootstrap")).offline) return;
+      await vscode.window.withProgress(
+        {
+          location: vscode.ProgressLocation.Notification,
+          title: "Building crackedcode " + release.version + " from source",
+        },
+        async () => {
+          const child = spawn(
+            installed.node,
+            [helper, "--install", release.version, release.commit],
+            {
+              cwd: paths.installRoot(),
+              stdio: ["ignore", "pipe", "pipe"],
+              windowsHide: true,
+            },
+          );
+          for (const stream of [child.stdout, child.stderr])
+            stream.on("data", (data) => output.append(data.toString()));
+          await new Promise((resolve, reject) => {
+            child.once("error", reject);
+            child.once("exit", (code) =>
+              code === 0
+                ? resolve()
+                : reject(
+                    Error(
+                      "Source build failed. See the crackedcode Agent output.",
+                    ),
+                  ),
+            );
+          });
+        },
+      );
+    }
+    const [downloads, media, training] = await Promise.all([
+      backend.modelLibrary.libraryJobs(),
+      backend.nativeMedia.nativeMediaList(),
+      backend.characterTraining.characterTrainingList(),
+    ]);
+    const busy = [
+      ...models.downloads.values(),
+      ...downloads,
+      ...media.jobs,
+      ...training,
+    ].some((item) =>
+      [
+        "downloading",
+        "verifying",
+        "installing",
+        "running",
+        "queued",
+        "preparing",
+        "training",
+        "validating",
+      ].includes(item.status),
+    );
+    if (agent.currentRun || busy) {
+      await vscode.window.showInformationMessage(
+        "Update installed. Restart crackedcode after your active work finishes.",
+      );
+      return;
+    }
+    const pid = Number(process.env.VSCODE_PID || process.ppid);
+    const child = spawn(installed.node, [helper, "--restart", String(pid)], {
+      cwd: paths.installRoot(),
+      detached: true,
+      stdio: "ignore",
+    });
+    await new Promise((resolve, reject) =>
+      child.once("spawn", resolve).once("error", reject),
+    );
+    child.unref();
+    await vscode.commands.executeCommand("workbench.action.quit");
+  } catch (error) {
+    output.appendLine(error.message);
+    await vscode.window.showErrorMessage(error.message);
+  }
+}
 async function activate(ctx) {
   context = ctx;
   output = vscode.window.createOutputChannel("crackedcode Agent");
@@ -510,25 +612,25 @@ async function activate(ctx) {
   const config = vscode.workspace.getConfiguration();
   // Other defaults are contributed declaratively. Seed only application-scoped settings.
   async function seedAppSettings() {
-  for (const key of [
-    "telemetry.telemetryLevel",
-    "update.mode",
-    "extensions.autoCheckUpdates",
-    "extensions.autoUpdate",
-    "workbench.enableExperiments",
-    "workbench.welcomePage.walkthroughs.openOnInstall",
-  ]) {
-    try {
-      if (config.inspect(key)?.globalValue === undefined)
-        await config.update(
-          key,
-          defaults[key],
-          vscode.ConfigurationTarget.Global,
-        );
-    } catch (e) {
-      output.appendLine(`Could not apply default ${key}: ${e.message}`);
+    for (const key of [
+      "telemetry.telemetryLevel",
+      "update.mode",
+      "extensions.autoCheckUpdates",
+      "extensions.autoUpdate",
+      "workbench.enableExperiments",
+      "workbench.welcomePage.walkthroughs.openOnInstall",
+    ]) {
+      try {
+        if (config.inspect(key)?.globalValue === undefined)
+          await config.update(
+            key,
+            defaults[key],
+            vscode.ConfigurationTarget.Global,
+          );
+      } catch (e) {
+        output.appendLine(`Could not apply default ${key}: ${e.message}`);
+      }
     }
-  }
   }
   const storage =
     context.storageUri?.fsPath ||
@@ -614,31 +716,7 @@ async function activate(ctx) {
     log: (message) => output.appendLine(message),
     notify: async (status, release) => {
       if (status === "available") {
-        const sourceTools=path.join(context.extensionPath,"source-tools");
-        const paths=await import(pathToFileURL(path.join(sourceTools,"source-paths.mjs")).href).catch(()=>null);
-        const installed=await paths?.readInstalled().catch(()=>null);
-        const choices=installed ? ["Install and restart","View release"] : ["View release"];
-        const choice=await vscode.window.showInformationMessage("crackedcode "+release.version+" is available.",...choices);
-        if(choice==="View release") await vscode.env.openExternal(vscode.Uri.parse(release.releasePage));
-        if(choice==="Install and restart") {
-          if((await request("/api/bootstrap")).offline) return;
-          const helper=path.join(sourceTools,"source-update.mjs");
-          try {
-            await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:"Building crackedcode "+release.version+" from source"},async()=>{
-              const {spawn}=require("node:child_process");
-              const proc=spawn(installed.node,[helper,"--install",release.version,release.commit],{cwd:paths.installRoot(),stdio:["ignore","pipe","pipe"],windowsHide:true});
-              for(const stream of [proc.stdout,proc.stderr]) stream.on("data",data=>output.append(data.toString()));
-              await new Promise((resolve,reject)=>{proc.once("error",reject);proc.once("exit",code=>code===0?resolve():reject(Error("Source build failed. See the crackedcode Agent output.")));});
-            });
-            const busy=agent.currentRun;
-            if(busy){await vscode.window.showInformationMessage("Update installed. Restart crackedcode after the active task finishes.");return;}
-            const pid=Number(process.env.VSCODE_PID || process.ppid);
-            const child=require("node:child_process").spawn(installed.node,[helper,"--restart",String(pid)],{cwd:paths.installRoot(),detached:true,stdio:"ignore"});
-            await new Promise((resolve,reject)=>child.once("spawn",resolve).once("error",reject));
-            child.unref();
-            await vscode.commands.executeCommand("workbench.action.quit");
-          } catch(e) {output.appendLine(e.message);await vscode.window.showErrorMessage(e.message);}
-        }
+        await offerSourceUpdate(release);
       } else {
         const messages = {
           current: "You’re using the latest published crackedcode version.",
@@ -822,9 +900,16 @@ async function activate(ctx) {
       }
     }, 400);
   }
-  void seedAppSettings().catch(e=>output.appendLine(e.message));
-  if(process.env.CRACKEDCODE_ISOLATED==="1" && /^[a-f0-9-]{36}$/.test(process.env.CRACKEDCODE_SOURCE_PROBE || "")){
-    setImmediate(()=>require("./source-probe.cjs").verify(context,vscode,models).catch(e=>output.appendLine(e.message)));
+  void seedAppSettings().catch((e) => output.appendLine(e.message));
+  if (
+    process.env.CRACKEDCODE_ISOLATED === "1" &&
+    /^[a-f0-9-]{36}$/.test(process.env.CRACKEDCODE_SOURCE_PROBE || "")
+  ) {
+    setImmediate(() =>
+      require("./source-probe.cjs")
+        .verify(context, vscode, models)
+        .catch((e) => output.appendLine(e.message)),
+    );
   }
 }
 async function deactivate() {

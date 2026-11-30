@@ -13,6 +13,9 @@ on:
     branches: [main]
     paths: ["package.json"]
   workflow_dispatch:
+concurrency:
+  group: desktop-source-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
@@ -66,6 +69,9 @@ jobs:
           node-version: 24.18.0
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools xvfb
+      - name: Install the verified Electron sandbox helper on Ubuntu
+        if: runner.os == 'Linux'
+        run: sudo sh scripts/install-linux-sandbox.sh
       - if: runner.os == 'Linux'
         run: xvfb-run -a npm run desktop:install
         env:
