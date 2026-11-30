@@ -31,12 +31,24 @@ check_tools() {
   if [ -n "$missing" ]; then
     fail "missing:$missing. Install them, then run this again. See $DOCS"
   fi
+  check_node
+}
+
+# Same rule as scripts/node-support.mjs: Node.js 24 or later, except end-of-life
+# odd lines, and at least the latest security release on the 24 and 26 lines.
+check_node() {
   version="$(node -p 'process.versions.node')"
+  needed="crackedcode needs Node.js 26.13.1 or later, or 24.22.3 or later on the 24.x line."
   major="${version%%.*}"
-  rest="${version#*.}"
-  minor="${rest%%.*}"
-  if [ "$major" -ne 24 ] || [ "$minor" -lt 18 ]; then
-    fail "found Node.js $version. crackedcode needs Node.js 24.18 or a later 24.x release."
+  case "$major" in
+    24) floor=24.22.3 ;;
+    26) floor=26.13.1 ;;
+    25) fail "found Node.js $version. $needed" ;;
+    *) [ "$major" -gt 24 ] || fail "found Node.js $version. $needed"; return 0 ;;
+  esac
+  lowest="$(printf '%s\n%s\n' "$version" "$floor" | sort -t. -k1,1n -k2,2n -k3,3n | head -n 1)"
+  if [ "$lowest" != "$floor" ]; then
+    fail "found Node.js $version, which is missing security fixes. $needed"
   fi
 }
 

@@ -6,6 +6,7 @@ on:
         "package.json",
         "workbench/source.json",
         "scripts/source-*.mjs",
+        "scripts/node-support.mjs",
         "workbench/source-probe.cjs",
         ".github/workflows/source-release.yml",
       ]
@@ -66,7 +67,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
-          node-version: 24.18.0
+          node-version: 26.13.1
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools xvfb
       - name: Install the verified Electron sandbox helper on Ubuntu

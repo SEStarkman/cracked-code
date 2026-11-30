@@ -2,7 +2,7 @@
 
 ## Build tools
 
-Use native Node.js 24.18+ (24.x), its bundled npm, Git, Python 3 and a C++ toolchain. Allow at least 20 GB of free space for dependencies, the editor build and the installed copy. Model weights need additional space.
+Use native Node.js 26.13.1 or later, or 24.22.3 or later on the 24.x line, with its bundled npm, Git, Python 3 and a C++ toolchain. Allow at least 20 GB of free space for dependencies, the editor build and the installed copy. Model weights need additional space.
 
 - **macOS (Intel or Apple silicon)** — Install Xcode and its command-line tools. Select the installed Xcode with `sudo xcode-select --switch /Applications/Xcode.app/Contents/Developer` if the compiler cannot find the SDK.
 - **Windows (x64 or arm64)** — Install Visual Studio Build Tools with Desktop development with C++, the Windows SDK (including Signing Tools) and Spectre-mitigated libraries for your architecture. Enable Windows long paths and Git long-path support if your checkout uses long filenames. Use a short checkout path and native PowerShell.
