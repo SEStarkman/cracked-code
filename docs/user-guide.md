@@ -21,9 +21,9 @@ Customize bindings in Keyboard Shortcuts. Cmd+C in the agent copies selected tex
 
 ## Choose models
 
-Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Choose **Set up on this Mac** to install compatible weights, companion files and any managed runtime the model needs. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
+Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Choose **Set up model** to install compatible weights, companion files and any managed runtime the model needs. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
 
-- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Open Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in Finder.
+- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Open Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in your file manager.
 - **Discover** lets you find models, inspect requirements and start setup. **Repository files** saves an individual file or the whole repository, including for families that have no local engine. For gated or private repositories, connect a Hugging Face account with read access.
 - **Transfers** shows downloads in progress and anything paused or waiting for a retry. When a transfer finishes, find the result in **My models**.
 

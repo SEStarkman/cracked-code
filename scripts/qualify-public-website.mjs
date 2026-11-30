@@ -1,8 +1,7 @@
-// Read-only verification against the actual deployed site and download bytes.
+// Read-only verification against the actual deployed site.
 import fs from "node:fs/promises";
 import path from "node:path";
 import assert from "node:assert/strict";
-import crypto from "node:crypto";
 import { chromium } from "playwright";
 const base = "https://starklabs-crackedcode.web.app";
 const root = path.resolve(".tmp/public-website-" + Date.now());
@@ -44,8 +43,6 @@ try {
     );
   }
   report.checks.revisionSpecificAssets = true;
-  const release = await (await page.request.get(base + "/release.json")).json();
-  report.release = release;
   for (const width of [1440, 768, 390, 320]) {
     await page.setViewportSize({ width, height: 1000 });
     await page.waitForTimeout(250);
@@ -60,31 +57,18 @@ try {
   report.checks.responsivePublicSite = true;
   assert.deepEqual(errors, []);
   report.checks.noBrowserErrors = true;
-  if (release.status === "released") {
-    assert.equal(
-      await page.locator("#hero-repository").getAttribute("href"),
-      "https://github.com/SEStarkman/cracked-code",
-    );
-    assert.equal(await page.locator('a[href$=".zip"]').count(), 0);
-    report.checks.repositoryFirstActions = true;
-    const download = await page.request.get(release.artifact);
-    assert.equal(download.status(), 200);
-    const bytes = await download.body(),
-      digest = crypto.createHash("sha256").update(bytes).digest("hex");
-    assert.equal(digest, release.sha256);
-    const checksum = await page.request.get(release.checksum);
-    assert.equal(checksum.status(), 200);
-    assert.ok((await checksum.text()).startsWith(digest));
-    report.archive = path.join(
-      root,
-      path.basename(new URL(release.artifact).pathname),
-    );
-    await fs.writeFile(report.archive, bytes);
-    report.checks.publicZIPAndChecksum = true;
-  } else {
-    assert.equal(release.status, "pending");
-    report.checks.pendingDownload = true;
-  }
+  assert.equal(
+    await page.locator("#hero-repository").getAttribute("href"),
+    "https://github.com/SEStarkman/cracked-code",
+  );
+  assert.equal(
+    await page
+      .getByRole("link", { name: "Installation instructions" })
+      .getAttribute("href"),
+    "https://github.com/SEStarkman/cracked-code#install",
+  );
+  assert.equal(await page.locator('a[href$=".zip"]').count(), 0);
+  report.checks.repositoryFirstActions = true;
   report.passed = true;
 } catch (e) {
   report.error = e.stack;

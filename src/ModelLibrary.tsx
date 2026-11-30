@@ -753,7 +753,7 @@ export default function ModelLibrary() {
                     <button
                       onClick={() => host("library-reveal", { id: j.id })}
                     >
-                      Show in Finder
+                      Show in folder
                     </button>
                   </article>
                 ))}
@@ -801,7 +801,7 @@ export default function ModelLibrary() {
                 onChange={(e) => setFit(e.target.value)}
               >
                 <option value="all">All models</option>
-                <option value="fits">Fits this Mac · estimated</option>
+                <option value="fits">Fits this computer · estimated</option>
               </LibrarySelect>
             )}
           </div>
@@ -1238,7 +1238,7 @@ export default function ModelLibrary() {
                     >
                       {pending === "setup" && blockedRepo === m.repo
                         ? "Checking setup…"
-                        : "Set up on this Mac"}
+                        : "Set up model"}
                     </button>
                   )}
                   <button

@@ -8,6 +8,23 @@ exports.verify = async (context, vscode, models) => {
     version: context.extension.packageJSON.version,
   };
   try {
+    const folder = vscode.workspace.workspaceFolders?.[0];
+    if (!folder) throw Error("The test workspace did not open.");
+    const uri = vscode.Uri.joinPath(folder.uri, "smoke.js");
+    await vscode.workspace.fs.writeFile(uri, Buffer.from("const n = 1;"));
+    const editor = await vscode.window.showTextDocument(
+      await vscode.workspace.openTextDocument(uri),
+    );
+    const changed = await editor.edit((edit) =>
+      edit.replace(new vscode.Range(0, 10, 0, 11), "2"),
+    );
+    if (
+      !changed ||
+      !(await editor.document.save()) ||
+      Buffer.from(await vscode.workspace.fs.readFile(uri)).toString() !==
+        "const n = 2;"
+    )
+      throw Error("Editing and saving a project file failed.");
     await vscode.commands.executeCommand("crackedcode.modelLibrary.focus");
     const catalog = await models.modelCatalog();
     if (!catalog.assets.runtime || !catalog.entries.length)

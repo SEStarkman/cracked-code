@@ -35,6 +35,7 @@ mock.module("../server/models.mjs", {
 mock.module("../server/tools.mjs", {
   exports: {
     readFile: async () => {},
+    commandSandboxAvailable: true,
     definitions: () => [{ function: { name: "read_document" } }],
     executeTool: async (...a) => execute(...a),
   },

@@ -160,7 +160,7 @@ try {
   await lib
     .locator(".library-item")
     .filter({ has: lib.getByText(repo.split("/")[1], { exact: true }) })
-    .getByRole("button", { name: "Set up on this Mac", exact: true }).click();
+    .getByRole("button", { name: "Set up model", exact: true }).click();
   let job;
   for (let i = 0; i < 1800; i++) {
     job = (await rpc("/model-library/jobs")).jobs.find((j) => j.repo === repo);
