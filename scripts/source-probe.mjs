@@ -39,6 +39,7 @@ export async function probe(dir, version, scratch) {
       ([name]) =>
         !name.startsWith("VSCODE_") &&
         !name.startsWith("CRACKEDCODE_") &&
+        name !== "GITHUB_TOKEN" &&
         name !== "ELECTRON_RUN_AS_NODE",
     ),
   );

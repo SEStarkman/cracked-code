@@ -113,3 +113,14 @@ export async function profileArgs() {
     path.join(legacy, "extensions"),
   ];
 }
+
+// Extension storage sits below User/globalStorage or User/profiles/<id>/globalStorage.
+// Carry the active data directory through a restart, including custom installations.
+export function profileForStorage(storage) {
+  const global = path.dirname(storage);
+  if (path.basename(global) !== "globalStorage") return null;
+  let user = path.dirname(global);
+  if (path.basename(path.dirname(user)) === "profiles")
+    user = path.dirname(path.dirname(user));
+  return path.basename(user) === "User" ? path.dirname(user) : null;
+}

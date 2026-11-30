@@ -584,7 +584,8 @@ async function offerSourceUpdate(release) {
       return;
     }
     const pid = Number(process.env.VSCODE_PID || process.ppid);
-    const child = spawn(installed.node, [helper, "--restart", String(pid)], {
+    const profile = paths.profileForStorage(context.globalStorageUri.fsPath);
+    const child = spawn(installed.node, [helper, "--restart", String(pid), profile || ""], {
       cwd: paths.installRoot(),
       detached: true,
       stdio: "ignore",

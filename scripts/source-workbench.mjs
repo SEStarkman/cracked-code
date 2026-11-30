@@ -64,6 +64,8 @@ export async function buildWorkbench(root, work) {
   const npm = await npmCli();
   const src = path.join(work, "vscode");
   await run("git", [
+    "-c",
+    "core.autocrlf=false",
     "clone",
     "--quiet",
     "--depth=1",
