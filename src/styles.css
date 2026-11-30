@@ -755,19 +755,22 @@ html[data-desktop] .window-controls {
   color: #b6b6b6;
   gap: 5px;
 }
+/* The full model name always shows; it wraps instead of being cut off. */
 .model-button {
   font-size: 10px;
-  padding: 0 5px;
-  height: 26px;
+  padding: 4px 5px;
+  min-height: 26px;
+  height: auto;
   gap: 5px;
   max-width: 100%;
   color: #999;
+  text-align: left;
 }
 .model-name {
-  max-width: 180px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .model-dot {
   width: 5px;
@@ -866,6 +869,7 @@ html[data-desktop] .window-controls {
 }
 .model-anchor {
   flex: 1;
+  min-width: 0;
 }
 .model-picker,
 .mode-menu {
@@ -925,9 +929,8 @@ html[data-desktop] .window-controls {
 .picker-models strong {
   font-weight: 450;
   font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
   max-width: 100%;
 }
 .picker-models small {
@@ -1748,9 +1751,6 @@ html[data-desktop] .window-controls {
   .composer-area {
     padding: 12px 15px 10px;
   }
-  .model-name {
-    max-width: 130px;
-  }
   .editor-section-tabs > button {
     padding: 0 7px;
     gap: 4px;
@@ -1826,9 +1826,6 @@ html[data-desktop] .window-controls {
     max-width: 720px;
     padding: 12px 18px 10px;
   }
-  .model-name {
-    max-width: 250px;
-  }
   .network-button span {
     display: inline;
   }
@@ -1887,9 +1884,6 @@ html[data-desktop] .window-controls {
   .composer textarea {
     font-size: 12px;
     min-height: 64px;
-  }
-  .model-name {
-    max-width: 138px;
   }
   .model-button {
     font-size: 9px;
@@ -2026,9 +2020,11 @@ html[data-desktop] .window-controls {
     width: 29px;
     height: 32px;
   }
-  .mode-button,
-  .model-button {
+  .mode-button {
     height: 30px;
+  }
+  .model-button {
+    min-height: 30px;
   }
   .tree-row {
     height: 31px;
@@ -2070,9 +2066,6 @@ html[data-desktop] .window-controls {
 .workbench-embedded .composer textarea {
   font-size: 12px;
   min-height: 65px;
-}
-.workbench-embedded .model-name {
-  max-width: 160px;
 }
 .workbench-embedded .model-picker {
   max-width: calc(100vw - 24px);
