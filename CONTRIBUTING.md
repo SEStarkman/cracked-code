@@ -17,7 +17,7 @@ Use `npm run dev` for the browser development harness and `npm run desktop:insta
 
 Keep temporary fixtures, model downloads, reports and screenshots in `.tmp/`. Keep chats, credentials, weights, Python environments and generated distributions out of Git. The npm `private` flag prevents accidental registry publication; it does not restrict the source license.
 
-For website changes, run `node ci/preview.mjs` and open its localhost URL. Install the browser for website acceptance with `npx playwright install chromium`, then run `node scripts/qualify-website.mjs`. Native acceptance uses separate isolated profiles and explicit public fixtures.
+The one-line installers are `scripts/install.sh` and `scripts/install.ps1`; the website serves them from `main`. A change to either runs the **Install scripts** workflow, which installs the latest release with them on macOS, Linux and Windows. Native acceptance uses separate isolated profiles and explicit public fixtures.
 
 ## Changes and tests
 

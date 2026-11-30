@@ -9,7 +9,6 @@ The root MIT license covers original crackedcode source. It does not replace ups
 | stable-diffusion.cpp | [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), MIT; downloaded assets retain their licenses. |
 | Chromium / Playwright | [Chromium](https://www.chromium.org/), [Playwright](https://github.com/microsoft/playwright); their upstream notices/licenses remain applicable to downloaded browser assets. |
 | Vendored LTX MLX source | [dgrauet/ltx-2-mlx](https://github.com/dgrauet/ltx-2-mlx), MIT. Original [license](server/vendor/ltx/LICENSE) and file-by-file [provenance](server/vendor/ltx/PROVENANCE.json) are retained. |
-| Red Hat Text, Display and Mono | [RedHatOfficial/RedHatFont](https://github.com/RedHatOfficial/RedHatFont), SIL Open Font License 1.1. The website bundles Latin subsets in `website/fonts/` with the [license](website/fonts/OFL.txt). |
 | JavaScript dependencies | Exact versions and integrity hashes are recorded in the root and `ci/` lockfiles. Dependency packages retain their own license files. |
 | Downloaded Python runtimes/packages | Pins and checksums are in `server/mlx-runtime.json` and `server/training-runtime.json`. Packages retain their upstream licenses; installed media dependencies can include additional license obligations. |
 

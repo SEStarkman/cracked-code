@@ -1,0 +1,71 @@
+name: Install scripts
+# Runs the one-line installers the way users do, against the latest release.
+on:
+  pull_request:
+    paths: ["scripts/install.sh", "scripts/install.ps1", ".github/workflows/install-scripts.yml"]
+  push:
+    branches: [main]
+    paths: ["scripts/install.sh", "scripts/install.ps1", ".github/workflows/install-scripts.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: install-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: shellcheck -s sh scripts/install.sh
+      - name: Parse install.ps1
+        shell: pwsh
+        run: |
+          $errors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/install.ps1", [ref]$null, [ref]$errors) | Out-Null
+          if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
+  install:
+    needs: lint
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      GITHUB_TOKEN: ${{ github.token }}
+      CRACKEDCODE_NO_START: "1"
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24.18.0
+      - if: runner.os == 'Linux'
+        name: Install build packages and the sandbox helper (the script would ask for sudo)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools xvfb
+          # The helper must match the release the script installs, not this checkout.
+          git fetch --quiet --tags origin
+          tag=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' --sort=-v:refname | head -n 1)
+          git show "$tag:scripts/install-linux-sandbox.sh" | sudo sh
+      - if: runner.os == 'macOS'
+        run: cat scripts/install.sh | sh
+        env:
+          CRACKEDCODE_DIR: ${{ runner.temp }}/cracked-code
+      - if: runner.os == 'Linux'
+        run: cat scripts/install.sh | xvfb-run -a sh
+        env:
+          CRACKEDCODE_DIR: ${{ runner.temp }}/cracked-code
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: Get-Content scripts/install.ps1 -Raw | Invoke-Expression
+        env:
+          CRACKEDCODE_DIR: ${{ runner.temp }}\cracked-code
