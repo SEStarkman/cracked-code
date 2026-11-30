@@ -80,7 +80,7 @@ export function discoveryCompatibility(
         /mmproj.*\.gguf$/i.test(f.rfilename),
       );
       const projectorBytes = projectors.length
-        ? Math.max(...projectors.map((f) => f.lfs?.size || f.size || NaN))
+        ? Math.min(...projectors.map((f) => f.lfs?.size || f.size || NaN))
         : 0;
       if (!Number.isFinite(projectorBytes))
         return unknown("Vision projector size is unavailable");

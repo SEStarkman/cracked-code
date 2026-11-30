@@ -101,7 +101,7 @@ async function launch() {
     if (!lib) await sleep(100);
   }
   assert.ok(lib);
-  await lib.getByRole("button", { name: "Installed", exact: true }).waitFor();
+  await lib.getByRole("button", { name: "My models", exact: true }).waitFor();
   await sleep(700);
   assert.equal(
     await agent.getByRole("dialog", { name: "Local models" }).isVisible(),
@@ -142,6 +142,7 @@ async function rpc(route, body) {
 }
 async function choose(repo, format) {
   await lib.getByRole("button", { name: "Discover", exact: true }).click();
+  await libraryCategory(lib,'coding');
   await librarySelect(lib,'Model format',format);
   await lib.getByLabel("Search Hugging Face models").fill(repo);
   await lib
@@ -171,10 +172,8 @@ async function waitDownload(format) {
   throw Error("Download timeout");
 }
 async function loadDownloaded(job) {
-  await lib.getByRole("button", { name: /^Downloads/ }).click();
-  const row = lib
-    .locator(".library-item")
-    .filter({ has: lib.getByText(job.repo, { exact: true }) });
+  await lib.getByRole("button", { name:"My models",exact:true }).click();
+  const row=lib.locator('.library-item[data-model-id="'+job.modelId+'"]');
   await row.getByRole("button", { name: "Load", exact: true }).click();
   for (let i = 0; i < 500; i++) {
     const d = await rpc("/models");
@@ -238,7 +237,7 @@ try {
   await save();
   await quit();
   await launch();
-  await lib.getByRole("button", { name: /^Downloads/ }).click();
+  await lib.getByRole("button", { name: /^Transfers/ }).click();
   await lib.getByRole("button", { name: "Resume", exact: true }).click();
   report.gguf = await waitDownload("GGUF");
   report.checks.restartResumeVerified = true;
@@ -255,7 +254,7 @@ try {
   assert.equal(report.mlxModel.name, "Qwen3 0.6B 4bit");
   report.mlxReply = await chat("What is 8 plus 5? Reply briefly.", /13/);
   report.checks.completeMLXDownloadAndChat = true;
-  await lib.getByRole("button", { name: "Installed", exact: true }).click();
+  await lib.getByRole("button", { name: "My models", exact: true }).click();
   assert.equal(await lib.getByLabel("Search installed models").inputValue(), "");
   assert.equal(await lib.locator(".library-item").count(), 2);
   report.checks.installedSearchIndependent = true;
@@ -267,7 +266,7 @@ try {
     .click();
   await lib.getByText(/Saved results/).waitFor();
   report.checks.offlineCachedDiscovery = true;
-  await lib.getByRole("button", { name: "Installed", exact: true }).click();
+  await lib.getByRole("button", { name: "My models", exact: true }).click();
   report.offlineReply = await chat("What is 6 plus 7? Reply briefly.", /13/);
   const sidebar = await page.locator(".part.sidebar").boundingBox();
   assert.ok(sidebar);

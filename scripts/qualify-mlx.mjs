@@ -150,7 +150,7 @@ async function library() {
   }
   assert.ok(libraryFrame);
   await libraryFrame
-    .getByRole("button", { name: "Installed", exact: true })
+    .getByRole("button", { name: "My models", exact: true })
     .click();
 }
 async function load(name) {

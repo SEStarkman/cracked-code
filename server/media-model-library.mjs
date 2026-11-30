@@ -1,3 +1,6 @@
+import { repositoryAccess } from "./repository-files.mjs";
+import { boundedHeader } from "./hub-file-header.mjs";
+import { hubSession, hubConnected } from "./hub-access.mjs";
 import {
   mediaEngineRequirement,
   mediaRequirements,
@@ -9,20 +12,25 @@ import { mediaDir } from "./media.mjs";
 import { state } from "./state.mjs";
 import { hardwareInfo, diskInfo } from "./hardware.mjs";
 import { modelStatus, getModel } from "./models.mjs";
-import { hub, small, urlFor } from "./hub.mjs";
+import { hub, small } from "./hub.mjs";
 import {
   mediaRepo,
+  catalogMediaVariant,
+  mediaRecipes,
   mediaTaskMatches,
   mediaArtifact,
   mediaPack,
   mediaCompatibility,
+  compareMediaVariants,
   ggufTensorLayout,
-  kleinLayoutSupported,
+  imageGGUFFamily,
+  checkpointFamily,
   ltxConfigSupported,
   validMediaPack,
 } from "./media-pipelines.mjs";
 const root = path.join(mediaDir, "native/library"),
-  pending = new Map();
+  pending = new Map(),
+  recent = new Map();
 const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
 const read = (p, d) =>
   fs
@@ -47,26 +55,7 @@ async function environment() {
     codingMemoryGB,
   };
 }
-async function boundedHeader(repo, revision, name) {
-  const r = await hub(urlFor(repo, revision, name), {
-      headers: { Range: "bytes=0-1048575" },
-    }),
-    reader = r.body.getReader();
-  let n = 0,
-    chunks = [];
-  try {
-    while (n < 1048576) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      const part = value.subarray(0, 1048576 - n);
-      chunks.push(part);
-      n += part.length;
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-  return Buffer.concat(chunks);
-}
+
 const unknown = (reason) => ({
   status: "unknown",
   label: "Requirements unknown",
@@ -79,16 +68,35 @@ const unsupported = (reason) => ({
   reason,
   estimated: true,
 });
-async function metadata(repo, revision, task) {
+async function metadata(repo, revision, task, inspectAll = false) {
   if (
     !mediaRepo(repo) ||
     !/^[a-f0-9]{40}$/.test(revision || "") ||
     !["image", "video"].includes(task)
   )
     throw Error("Invalid media repository");
-  const key = hash(JSON.stringify({ repo, revision, task, adapter: 2 })),
+  const edition = mediaRecipes.find(
+    (p) =>
+      p.kind === task &&
+      p.repo &&
+      (p.repo === repo ||
+        p.upstreamRepo === repo ||
+        p.files.some((f) => f.repo === repo)),
+  );
+  const key = hash(
+      JSON.stringify({
+        repo,
+        revision,
+        task,
+        adapter: 5,
+        inspectAll,
+        edition,
+        session: hubSession(),
+      }),
+    ),
     file = path.join(root, "metadata", key + ".json");
-  const saved = await read(file, null);
+  if (recent.get(key)?.until > Date.now()) return recent.get(key).value;
+  const saved = hubConnected() ? null : await read(file, null);
   if (saved) return saved;
   if (state.offline) throw Error("No saved media metadata");
   if (pending.has(key)) return pending.get(key);
@@ -118,46 +126,67 @@ async function metadata(repo, revision, task) {
     const engine = mediaEngineRequirement(full, meta);
     let variants = [],
       compatibility = { ...unsupported(engine.reason), ...engine };
-    if (full.gated)
+    const catalog = catalogMediaVariant(edition, repo, files);
+    const access = await repositoryAccess(repo, full);
+    if (access)
       compatibility = {
         status: "access",
         label: "Access required",
         estimated: true,
-        reason:
-          "This model requires publisher access or license acceptance on Hugging Face before it can be downloaded.",
+        reason: access,
       };
     else if (
       files.some((f) => f.rfilename === "adapter_config.json") ||
       full.tags?.some((t) => ["lora", "peft"].includes(t))
     )
       compatibility = { ...unsupported(engine.reason), ...engine };
+    else if (catalog) variants.push(catalog);
+    else if (edition)
+      compatibility = {
+        ...unsupported(
+          `Install the compatible edition from ${edition.repo} to run ${edition.name} locally.`,
+        ),
+        label: "Compatible edition available",
+        alternativeId: edition.id,
+      };
     else if (task === "image") {
-      const base = [full.cardData?.base_model || []].flat().join(" ");
+      const base = [repo, full.cardData?.base_model || [], full.tags || []]
+        .flat(2)
+        .join(" ");
       const potential = files
         .filter(
           (f) =>
-            /\.gguf$/i.test(f.rfilename) &&
-            !/lora|imatrix|mmproj|base[-_.]?4b/i.test(f.rfilename) &&
-            (/klein.*4b|4b.*klein/i.test(f.rfilename) ||
-              /flux[. -]?2.*klein[ -]?4b/i.test(base)),
+            /\.(gguf|safetensors)$/i.test(f.rfilename) &&
+            !/lora|imatrix|mmproj|base[-_.]?4b|turbo|lightning|inpaint|(?:^|[-_./])lcm(?:[-_./]|$)/i.test(
+              f.rfilename,
+            ) &&
+            !/^(vae|text_encoder|transformer|unet)(_\d+)?\//.test(f.rfilename),
         )
         .sort((a, b) => (a.lfs?.size || Infinity) - (b.lfs?.size || Infinity));
-      // The engine's distilled Klein preset is only used after all tensor dimensions match.
-      for (const f of potential.slice(0, 16)) {
+      // Inspect headers before selecting a bundled generation pipeline.
+      for (const f of inspectAll ? potential : potential.slice(0, 8)) {
         try {
-          const weights = mediaArtifact(repo, revision, f),
-            layout = ggufTensorLayout(
-              await boundedHeader(repo, revision, f.rfilename),
-            );
-          if (!kleinLayoutSupported(layout)) continue;
+          const weights = mediaArtifact(repo, revision, f);
+          const bytes = await boundedHeader(repo, revision, f.rfilename);
+          const pipeline = /\.gguf$/i.test(f.rfilename)
+            ? imageGGUFFamily(ggufTensorLayout(bytes))
+            : checkpointFamily(bytes, weights.size);
+          if (!pipeline || /turbo|lightning|inpaint|hyper-sd/i.test(base))
+            continue;
+          if (
+            pipeline === "klein" &&
+            /klein[-_. ]base/i.test(base + " " + f.rfilename)
+          )
+            continue;
           const pack = mediaPack({
             repo,
             revision,
-            pipeline: "klein",
+            pipeline,
             weights,
             license,
           });
-          pack.name = repo.split("/")[1] + " · " + path.basename(f.rfilename);
+          pack.name =
+            repo.split("/").at(-1) + " · " + path.basename(f.rfilename);
           pack.id =
             "media-" +
             hash(repo + "@" + revision + ":" + f.rfilename).slice(0, 24);
@@ -209,7 +238,12 @@ async function metadata(repo, revision, task) {
       }
     }
     const value = { repo, revision, task, license, variants, compatibility };
-    await write(file, value);
+    if (!hubConnected() && !full.gated && !full.private)
+      await write(file, value);
+    else {
+      if (recent.size >= 40) recent.delete(recent.keys().next().value);
+      recent.set(key, { value, until: Date.now() + 60000 });
+    }
     return value;
   })();
   pending.set(key, operation);
@@ -227,8 +261,12 @@ function evaluated(data, env) {
   const chosen =
     variants
       .filter((v) => v.compatibility.status === "fits")
-      .sort((a, b) => b.pack.size - a.pack.size)[0] ||
-    variants.slice().sort((a, b) => a.pack.size - b.pack.size)[0];
+      .sort((a, b) =>
+        compareMediaVariants(
+          { filename: a.filename, size: a.pack.size },
+          { filename: b.filename, size: b.pack.size },
+        ),
+      )[0] || variants.slice().sort((a, b) => a.pack.size - b.pack.size)[0];
   return {
     variants,
     compatibility: chosen
@@ -262,9 +300,18 @@ export async function mediaLibrarySearch({
     limit > 120
   )
     throw Error("Invalid media search");
-  const key = hash(JSON.stringify({ query, task, sort, limit, kindPolicy: 2 })),
+  const key = hash(
+      JSON.stringify({
+        query,
+        task,
+        sort,
+        limit,
+        kindPolicy: 3,
+        session: hubSession(),
+      }),
+    ),
     file = path.join(root, "search", key + ".json");
-  let record = await read(file, null);
+  let record = hubConnected() ? null : await read(file, null);
   if (state.offline) {
     if (!record)
       throw Error(
@@ -297,21 +344,25 @@ export async function mediaLibrarySearch({
         return list;
       }),
     );
-    if (mediaRepo(query.trim()))
+    if (query.includes("/") && mediaRepo(query.trim()))
       responses.push(
         await hub("https://huggingface.co/api/models/" + query.trim())
           .then((r) => r.json())
-          .then((m) => ({
-            status: "fulfilled",
-            value: mediaTaskMatches(m, task) ? [m] : [],
-          }))
+          .then(async (m) => {
+            const matches =
+              mediaTaskMatches(m, task) ||
+              (!m.pipeline_tag &&
+                mediaRepo(m.id) &&
+                (await metadata(m.id, m.sha, task, true)).variants.length > 0);
+            return { status: "fulfilled", value: matches ? [m] : [] };
+          })
           .catch((reason) => ({ status: "rejected", reason })),
       );
     const unique = new Map();
     for (const r of responses)
       if (r.status === "fulfilled")
         for (const m of r.value)
-          if (mediaRepo(m.id) && !m.private)
+          if (mediaRepo(m.id))
             unique.set(m.id, {
               repo: m.id,
               revision: m.sha,
@@ -341,7 +392,7 @@ export async function mediaLibrarySearch({
           (r) => r.status === "fulfilled" && r.value.length === limit,
         ),
     };
-    await write(file, record);
+    if (!hubConnected()) await write(file, record);
   }
   const env = await environment(),
     entries = new Array(record.candidates.length);
@@ -385,11 +436,12 @@ export async function mediaLibrarySearch({
   };
 }
 export async function mediaLibraryRepository({ repo, revision, task }) {
-  const data = await metadata(repo, revision, task),
+  const data = await metadata(repo, revision, task, true),
     env = await environment(),
     result = evaluated(data, env);
   for (const v of result.variants)
-    await write(path.join(root, "plans", v.pack.id + ".json"), v.pack);
+    if (!v.catalog)
+      await write(path.join(root, "plans", v.pack.id + ".json"), v.pack);
   const { nativeMediaStatus } = await import("./native-media.mjs");
   const native = await nativeMediaStatus();
   const { characterRuntimeStatus } = await import("./character-training.mjs");
@@ -422,7 +474,8 @@ export async function mediaLibraryRepository({ repo, revision, task }) {
     v.compatibility.installable =
       native.available && v.compatibility.status === "fits";
     v.compatibility.engine =
-      v.pack.pipeline === "ltx" ? "LTX-2.3 · MLX" : "FLUX.2 Klein · Metal";
+      v.pack.engine ||
+      (v.pack.pipeline === "ltx" ? "LTX-2.3 · MLX" : "FLUX.2 Klein · Metal");
   }
   return {
     repo,
@@ -431,6 +484,7 @@ export async function mediaLibraryRepository({ repo, revision, task }) {
     license: data.license,
     variants: result.variants.map((v) => ({
       id: v.pack.id,
+      catalog: !!v.catalog,
       filename: v.filename,
       size: v.pack.size,
       files: v.pack.files.length,

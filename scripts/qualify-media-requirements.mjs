@@ -219,14 +219,14 @@ try {
       let i = 0;
       i < 100 &&
       (await lib
-        .getByRole("button", { name: /^Downloads/ })
+        .getByRole("button", { name: /^Transfers/ })
         .getAttribute("aria-pressed")) !== "true";
       i++
     )
       await sleep(100);
     assert.equal(
       await lib
-        .getByRole("button", { name: /^Downloads/ })
+        .getByRole("button", { name: /^Transfers/ })
         .getAttribute("aria-pressed"),
       "true",
     );

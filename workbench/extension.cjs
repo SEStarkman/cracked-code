@@ -357,10 +357,34 @@ class AgentView {
           }
           if (m.command === "library-open")
             await vscode.commands.executeCommand("crackedcode.library");
+          if (m.command === "library-app-download")
+            await vscode.env.openExternal(vscode.Uri.parse(backend.release.repository + "/releases/latest"));
+          if (m.command === "library-account") {
+            if (backend.hub.hubConnected()) {
+              const choice = await vscode.window.showQuickPick(["Replace read token","Disconnect Hugging Face"], {title:"Hugging Face account"});
+              if (!choice) return;
+              if (choice.startsWith("Disconnect")) {
+                await context.secrets.delete("huggingFaceReadToken");
+                await context.globalState.update("hubAccountConnected",undefined);
+                backend.hub.setHubToken("");
+                return;
+              }
+            }
+            const value = await vscode.window.showInputBox({title:"Connect Hugging Face",prompt:"Paste a read token with access to your model repositories",password:true,ignoreFocusOut:true});
+            if (!value?.trim()) return;
+            const verified = await fetch("https://huggingface.co/api/whoami-v2",{headers:{Authorization:"Bearer "+value.trim()},signal:AbortSignal.timeout(15000)});
+            if (!verified.ok) throw Error("Hugging Face could not verify the token ("+verified.status+"). Check the token and retry.");
+            await context.secrets.store("huggingFaceReadToken",value.trim());
+            await context.globalState.update("hubAccountConnected",true);
+            backend.hub.setHubToken(value);
+          }
+          if (m.command === "library-token-page")
+            await vscode.env.openExternal(vscode.Uri.parse("https://huggingface.co/settings/tokens"));
+          if (m.command === "library-reveal")
+            await vscode.commands.executeCommand("revealFileInOS",vscode.Uri.file(await backend.modelLibrary.downloadedFolder(m.id)));
           if (m.command === "library-source") {
             if (
-              typeof m.repo !== "string" ||
-              !/^\w[\w.-]*\/[\w.-]+$/.test(m.repo)
+              !backend.hub.validHubRepo(m.repo)
             )
               throw Error("Invalid model repository");
             await vscode.env.openExternal(
@@ -563,6 +587,12 @@ async function activate(ctx) {
   backend.characterTraining = await load("character-training.mjs");
   backend.mediaModels = await load("media-models.mjs");
   backend.modelLibrary = await load("model-library.mjs");
+  backend.hub = await load("hub-access.mjs");
+  const syncHubAccount = async () => backend.hub.setHubToken(await context.secrets.get("huggingFaceReadToken"));
+  if (context.globalState.get("hubAccountConnected")) await syncHubAccount().catch(()=>backend.hub.setHubToken(""));
+  context.subscriptions.push(context.secrets.onDidChange(e => {
+    if(e.key === "huggingFaceReadToken") syncHubAccount().catch(()=>backend.hub.setHubToken(""));
+  }));
   const savedMediaModels = context.globalState.get("mediaModelsDirectory");
   if (savedMediaModels)
     process.env.CRACKEDCODE_MEDIA_MODELS_DIR = savedMediaModels;
@@ -570,8 +600,8 @@ async function activate(ctx) {
   endpoint = "http://127.0.0.1:" + server.address().port;
   token = (await request("/api/bootstrap")).clientToken;
   await post("/api/workspace", { path: workspace() });
-  const { createReleaseChecker } = await load("release-check.mjs");
-  const releaseChecker = createReleaseChecker({
+  backend.release = await load("release-check.mjs");
+  const releaseChecker = backend.release.createReleaseChecker({
     currentVersion: context.extension.packageJSON.version,
     state: context.globalState,
     offline: async () => (await request("/api/bootstrap")).offline !== false,

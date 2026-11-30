@@ -1,3 +1,5 @@
+import {repositoryMetadata, repositoryAccess} from "./repository-files.mjs";
+import {validHubRepo} from "./hub-access.mjs";
 import {modelContextProfile} from "./model-context.mjs";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
@@ -379,17 +381,9 @@ export async function loadModel(id) {
 export async function repoFiles(repo) {
   if (state.offline)
     throw new Error("Downloads are unavailable in offline mode");
-  if (!/^[\w.-]+\/[\w.-]+$/.test(repo))
-    throw new Error(
-      "Enter a Hugging Face repository ID, such as publisher/model",
-    );
-  const r = await fetch(
-    "https://huggingface.co/api/models/" + repo + "?blobs=true",
-    { signal: AbortSignal.timeout(20000) },
-  );
-  if (!r.ok)
-    throw new Error("Repository unavailable or requires authentication");
-  const d = await r.json();
+  const d = await repositoryMetadata(repo);
+  const access = await repositoryAccess(repo,d);
+  if (access) throw Error(access);
   return {
     repo,
     revision: d.sha,
@@ -414,7 +408,7 @@ async function beginDownload(repo, f) {
   if (state.offline)
     throw new Error("Downloads are unavailable in offline mode");
   if (
-    !/^[\w.-]+\/[\w.-]+$/.test(repo) ||
+    !validHubRepo(repo) ||
     typeof f.filename !== "string" ||
     f.filename.split(/[\\/]/).some((p) => !p || p === ".." || p === ".") ||
     path.isAbsolute(f.filename)

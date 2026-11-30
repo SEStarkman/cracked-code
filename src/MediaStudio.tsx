@@ -25,6 +25,8 @@ type Job = {
   engine?: string;
   kind: string;
   model: string;
+  imageModel?: string;
+  videoModel?: string;
   prompt?: string;
   status: string;
   stage?: string;
@@ -701,11 +703,8 @@ export default function MediaStudio() {
               <details className="media-generation-details">
                 <summary>Generation details</summary>
                 <span>
-                  {selectedJob.model === "klein"
-                    ? "FLUX.2 Klein 4B"
-                    : selectedJob.model === "ltx"
-                      ? "LTX-2.3 Distilled"
-                      : "Wan 2.2 5B"}{" "}
+                  {engine?.packs.find(p => p.id === ((selectedJob.kind === "image"
+                    ? selectedJob.imageModel : selectedJob.videoModel) || selectedJob.model))?.name || selectedJob.model}{" "}
                   · {selectedJob.width}×{selectedJob.height} · Seed{" "}
                   {selectedJob.seed} · {selectedJob.references?.length || 0}{" "}
                   references

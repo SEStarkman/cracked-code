@@ -262,7 +262,7 @@ try {
         lib = f;
     if (!lib) await sleep(100);
   }
-  await lib.getByRole("button", { name: "Installed", exact: true }).click();
+  await lib.getByRole("button", { name: "My models", exact: true }).click();
   const target = (await rpc("/models")).models.find((m) => m.format === "MLX");
   assert.ok(target);
   await lib

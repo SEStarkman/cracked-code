@@ -1,7 +1,11 @@
 import {findTask,inspectTask,rollbackTask} from "./tasks.mjs";
 import {projectContext} from "./project.mjs";
+import { repositoryFiles } from "./repository-files.mjs";
+import { setupRepository } from "./model-setup.mjs";
+import { hubConnected,hubSession } from "./hub-access.mjs";
 import {mediaLibraryRepository,mediaLibraryInstall} from "./media-model-library.mjs";
 import {
+  downloadRepositoryFiles,
   librarySearch,
   libraryRepository,
   libraryPlan,
@@ -251,6 +255,12 @@ export function createServer() {
               limit: Number(u.searchParams.get("limit") || 24),
             }),
           );
+        if (method === "POST" && route === "/api/model-library/files")
+          return json(res,200,await repositoryFiles(await body(req)));
+        if (method === "POST" && route === "/api/model-library/download-files")
+          return json(res,200,await downloadRepositoryFiles(await body(req)));
+        if (method === "POST" && route === "/api/model-library/setup")
+          return json(res,200,await setupRepository(await body(req)));
         if(route === "/api/model-library/media/repository" && method === "POST")
           return json(res,200,await mediaLibraryRepository(await body(req)));
         if(route === "/api/model-library/media/install" && method === "POST")
@@ -264,7 +274,7 @@ export function createServer() {
         if (route === "/api/model-library/plan" && method === "POST")
           return json(res, 200, await libraryPlan(await body(req)));
         if (route === "/api/model-library/jobs" && method === "GET")
-          return json(res, 200, { jobs: await libraryJobs() });
+          return json(res, 200, { jobs: await libraryJobs(), connected:hubConnected(), hubSession:hubSession() });
         if (route === "/api/model-library/install" && method === "POST")
           return json(res, 200, await libraryInstall((await body(req)).id));
         if (route === "/api/model-library/pause" && method === "POST") {

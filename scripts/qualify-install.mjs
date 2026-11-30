@@ -183,6 +183,7 @@ async function modelLibrary() {
 async function publicModel(repo, filename, pause = false) {
   const lib = await modelLibrary();
   await lib.getByRole("button", { name: "Discover", exact: true }).click();
+  await libraryCategory(lib,'coding');
   await librarySelect(lib,'Model format',"GGUF");
   await lib.getByLabel("Search Hugging Face models").fill(repo);
   await lib
@@ -223,9 +224,8 @@ async function publicModel(repo, filename, pause = false) {
     await new Promise((r) => setTimeout(r, 500));
   }
   assert.equal(job.status, "complete");
-  const row = lib
-    .locator(".library-item")
-    .filter({ has: lib.getByText(repo, { exact: true }) });
+  await lib.getByRole("button",{name:"My models",exact:true}).click();
+  const row = lib.locator('.library-item[data-model-id="'+job.modelId+'"]');
   await row.getByRole("button", { name: "Load", exact: true }).click();
   await row
     .getByRole("button", { name: "Loaded", exact: true })
@@ -255,7 +255,7 @@ try {
   report.checks.verifiedModelDownload = true;
   report.checks.bundledRuntimeLoad = true;
   const lib = await modelLibrary();
-  await lib.getByRole("button", { name: "Installed", exact: true }).click();
+  await lib.getByRole("button", { name: "My models", exact: true }).click();
   const diagnosticRow = lib
     .locator(".library-item")
     .filter({ has: lib.getByText(primary.name, { exact: true }) });

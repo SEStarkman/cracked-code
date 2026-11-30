@@ -1,3 +1,5 @@
+import crypto from "node:crypto";
+import { validHubRepo } from "./hub-access.mjs";
 import fs from "node:fs/promises";
 import { safeModelFile } from "./model-files.mjs";
 import { urlFor } from "./hub.mjs";
@@ -13,6 +15,30 @@ export const mediaRecipes = JSON.parse(
     "utf8",
   ),
 );
+// Match the selected repository by content. A recipe can use a pinned native
+// conversion of a known source checkpoint and companions from another publisher.
+export function catalogMediaVariant(pack, repo, siblings) {
+  if (!pack) return null;
+  const expected = pack.files.filter((f) => f.repo === repo);
+  if (pack.sourceWeights?.repo === repo) expected.push(pack.sourceWeights);
+  if (
+    !expected.length ||
+    !expected.every((file) =>
+      siblings.some(
+        (f) =>
+          f.rfilename === file.filename &&
+          f.lfs?.size === file.size &&
+          f.lfs.sha256 === file.sha256,
+      ),
+    )
+  )
+    return null;
+  return {
+    filename: pack.files.find((f) => f.role === "diffusion").filename,
+    pack: { ...pack, pipeline: pack.id },
+    catalog: true,
+  };
+}
 const managedRuntime = JSON.parse(
   await fs.readFile(
     new URL("./training-runtime.json", import.meta.url),
@@ -24,8 +50,98 @@ export const mediaToolsDiskBytes =
   3 *
   (managedRuntime.python.size +
     managedRuntime.packages.reduce((n, p) => n + p.size, 0));
-export const mediaRepo = (r) =>
-  typeof r === "string" && /^[\w.-]+\/[\w.-]+$/.test(r) && r.length <= 160;
+export const mediaRepo = validHubRepo;
+const checkpointFamilies = {
+  sd15: {
+    engine: "Stable Diffusion 1.5 · Metal",
+    estimatedMemoryGB: 6,
+    signature:
+      "8e8d6cbf0f475d8c4e0f09425d2e08c7c606619f2858f1c4c99fca680f71cb86",
+  },
+  sdxl: {
+    engine: "Stable Diffusion XL · Metal",
+    estimatedMemoryGB: 12,
+    signature:
+      "86cf6d3f7093af33378508dadac6d0d40b12a8e54864220b1d320d5d8577f854",
+  },
+};
+const layoutHash = (pairs) =>
+  crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify(pairs.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))),
+    )
+    .digest("hex");
+export function checkpointFamily(bytes, fileSize) {
+  if (bytes.length < 8) return null;
+  const length = Number(bytes.readBigUInt64LE());
+  if (length < 2 || length > bytes.length - 8) return null;
+  const header = JSON.parse(bytes.subarray(8, 8 + length).toString("utf8"));
+  const pairs = [];
+  for (const [name, tensor] of Object.entries(header)) {
+    if (
+      !/^(model\.diffusion_model\.|first_stage_model\.|cond_stage_model\.|conditioner\.embedders\.)/.test(
+        name,
+      ) ||
+      name.endsWith("position_ids")
+    )
+      continue;
+    const width = { F16: 2, F32: 4, BF16: 2 }[tensor.dtype];
+    if (
+      !width ||
+      !Array.isArray(tensor.shape) ||
+      !tensor.shape.every((n) => Number.isSafeInteger(n) && n > 0)
+    )
+      return null;
+    const [start, end] = tensor.data_offsets || [];
+    if (
+      !Number.isSafeInteger(start) ||
+      !Number.isSafeInteger(end) ||
+      start < 0 ||
+      end > fileSize - length - 8 ||
+      end - start !== width * tensor.shape.reduce((a, b) => a * b, 1)
+    )
+      return null;
+    pairs.push([name, tensor.shape]);
+  }
+  const digest = layoutHash(pairs);
+  return (
+    Object.keys(checkpointFamilies).find(
+      (key) => checkpointFamilies[key].signature === digest,
+    ) || null
+  );
+}
+export function imageGGUFFamily(layout) {
+  const entries = Object.entries(layout);
+  const prefix = "model.diffusion_model.";
+  if (entries.length && entries.every(([name]) => name.startsWith(prefix)))
+    layout = Object.fromEntries(
+      entries.map(([name, dims]) => [name.slice(prefix.length), dims]),
+    );
+  if (kleinLayoutSupported(layout)) return "klein";
+  return layoutHash(Object.entries(layout)) ===
+    "834f5b23af808634d73c06de48116527af4e1396a2b1eef4b573827f60b49400"
+    ? "qwen-image-21"
+    : null;
+}
+function familyRecipe(pipeline) {
+  if (Object.hasOwn(checkpointFamilies, pipeline))
+    return {
+      ...checkpointFamilies[pipeline],
+      kind: "image",
+      files: [{ role: "checkpoint" }],
+    };
+  if (["klein", "qwen-image-21", "ltx"].includes(pipeline))
+    return mediaRecipes.find((p) => p.id === pipeline);
+}
+const memoryEstimate = (base, files) =>
+  Math.max(
+    base.estimatedMemoryGB,
+    Math.ceil(
+      (files.reduce((n, f) => n + f.size, 0) / 1024 ** 3) * 1.3 +
+        (base.files.length === 1 ? 2 : 8),
+    ),
+  );
 // Parse only the bounded GGUF header. Tensor names and dimensions, not names on the Hub,
 // establish whether a conversion matches the pipeline whose dependencies we supply.
 export function ggufTensorLayout(bytes) {
@@ -83,7 +199,7 @@ export function ggufTensorLayout(bytes) {
     str();
     value(u32());
   }
-  const tensors = {};
+  const tensors = Object.create(null);
   for (let i = 0; i < count; i++) {
     const name = str(),
       n = u32();
@@ -150,12 +266,11 @@ export function mediaArtifact(repo, revision, f, filename = f.rfilename) {
   };
 }
 export function mediaPack({ repo, revision, pipeline, weights, license }) {
-  const base = mediaRecipes.find((p) => p.id === pipeline);
-  if (!base || !["klein", "ltx"].includes(pipeline))
-    throw Error("Unsupported media pipeline");
+  const base = familyRecipe(pipeline);
+  if (!base) throw Error("Unsupported media pipeline");
   const files = base.files.map((a) =>
-    pipeline === "klein" && a.role === "diffusion"
-      ? { ...weights, role: "diffusion" }
+    base.kind === "image" && ["checkpoint", "diffusion"].includes(a.role)
+      ? { ...weights, role: a.role }
       : pipeline === "ltx" &&
           a.filename === "ltx/transformer-distilled.safetensors"
         ? { ...weights, filename: a.filename, role: a.role }
@@ -165,18 +280,25 @@ export function mediaPack({ repo, revision, pipeline, weights, license }) {
     pipeline,
     kind: base.kind,
     engine: base.engine,
-    name: repo.split("/")[1],
+    name: repo.split("/").at(-1),
     source: "https://huggingface.co/" + repo,
     repo,
     revision,
     license,
     files,
     size: files.reduce((n, f) => n + f.size, 0),
-    estimatedMemoryGB: Math.max(
-      base.estimatedMemoryGB,
-      Math.ceil((files.reduce((n, f) => n + f.size, 0) / 1024 ** 3) * 1.3 + 8),
-    ),
+    estimatedMemoryGB: memoryEstimate(base, files),
   };
+}
+// Prefer the common balanced GGUF edition when the engine can load several.
+export function compareMediaVariants(a, b) {
+  const preferred = (v) =>
+    Number(/(?:^|[-_.])q4_k(?:_m)?\.gguf$/i.test(v.filename));
+  return (
+    Number(!!b.installed) - Number(!!a.installed) ||
+    preferred(b) - preferred(a) ||
+    b.size - a.size
+  );
 }
 export function mediaCompatibility(
   pack,
@@ -231,7 +353,7 @@ export function mediaCompatibility(
   };
 }
 export function validMediaPack(p) {
-  const base = mediaRecipes.find((b) => b.id === p?.pipeline);
+  const base = familyRecipe(p?.pipeline);
   if (
     !base ||
     !/^media-[a-f0-9]{24}$/.test(p.id || "") ||
@@ -241,19 +363,7 @@ export function validMediaPack(p) {
     !Array.isArray(p.files) ||
     p.files.length !== base.files.length ||
     !Number.isFinite(p.estimatedMemoryGB) ||
-    p.estimatedMemoryGB !==
-      Math.max(
-        base.estimatedMemoryGB,
-        Math.ceil(
-          (p.files.reduce(
-            (n, f) => n + (Number.isSafeInteger(f.size) ? f.size : 0),
-            0,
-          ) /
-            1024 ** 3) *
-            1.3 +
-            8,
-        ),
-      )
+    p.estimatedMemoryGB !== memoryEstimate(base, p.files)
   )
     return false;
   return (
@@ -286,16 +396,19 @@ export function validMediaPack(p) {
     base.files.every((a) => {
       const f = p.files.find((f) => f.role === a.role);
       const replaced =
-        p.pipeline === "klein"
-          ? a.role === "diffusion"
+        base.kind === "image"
+          ? ["diffusion", "checkpoint"].includes(a.role)
           : a.filename === "ltx/transformer-distilled.safetensors";
       return (
         f &&
         (replaced
           ? f.repo === p.repo &&
             f.revision === p.revision &&
-            (p.pipeline === "klein"
-              ? /\.gguf$/i.test(f.filename)
+            (base.kind === "image"
+              ? f.url === urlFor(p.repo, p.revision, f.filename) &&
+                (a.role === "checkpoint" ? /\.safetensors$/i : /\.gguf$/i).test(
+                  f.filename,
+                )
               : f.filename === a.filename)
           : ["filename", "repo", "revision", "size", "sha256", "url"].every(
               (k) => f[k] === a[k],

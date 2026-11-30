@@ -229,3 +229,19 @@ test("native completion without an ETA advances from denoising into decoding",()
   assert.equal(m.nativeMediaProgress("|################| 30/149 - 2.9GB/s",30),null);
   assert.equal(m.nativeMediaProgress("|================| 12/30 - 2.4s/it",30),null);
 });
+
+test("Qwen uses its own image preset for generation and video first frames", () => {
+  for (const kind of ["image", "video"]) {
+    const p = plan({kind, imageModel: "qwen-image-21", prompt: "A red balloon"});
+    const args = m.nativeMediaArgs(p, {id: p.imageModel}, {
+      diffusion: "qwen-model", llm: "qwen-encoder", vae: "qwen-vae",
+    }, ["reference.png"], "output.png");
+    assert.equal(p.model, kind === "image" ? "qwen-image-21" : "ltx");
+    assert.equal(args[args.indexOf("--llm") + 1], "qwen-encoder");
+    assert.equal(args[args.indexOf("--backend") + 1], "te=cpu");
+    assert.equal(args[args.indexOf("--steps") + 1], "30");
+    assert.equal(args[args.indexOf("--cfg-scale") + 1], "6.0");
+    assert.equal(args[args.indexOf("-r") + 1], "reference.png");
+    assert.ok(!args.includes("vid_gen"));
+  }
+});

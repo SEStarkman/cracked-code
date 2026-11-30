@@ -1,4 +1,15 @@
-import {hub, small, urlFor} from "./hub.mjs";
+import { hub, small, urlFor } from "./hub.mjs";
+import {
+  repositoryMetadata,
+  repositoryAccess,
+  snapshotManifest,
+} from "./repository-files.mjs";
+import {
+  validHubRepo as validRepo,
+  hubConnected,
+  hubSession,
+} from "./hub-access.mjs";
+import { ggufArchitecture } from "./hub-file-header.mjs";
 import { discoveryCompatibility } from "./model-compatibility.mjs";
 import {
   ggufFiles,
@@ -25,20 +36,27 @@ const read = async (f, d) =>
     .then(JSON.parse)
     .catch(() => d);
 const hash = (b) => crypto.createHash("sha256").update(b).digest("hex");
-const validRepo = (r) =>
-  typeof r === "string" && /^[\w.-]+\/[\w.-]+$/.test(r) && r.length <= 160;
+
 async function write(f, value) {
   await fs.mkdir(path.dirname(f), { recursive: true });
-  const temp = f + ".tmp";
+  const temp = f + "." + crypto.randomUUID() + ".tmp";
   await fs.writeFile(temp, JSON.stringify(value), { mode: 0o600 });
   await fs.rename(temp, f);
 }
 const metadataPending = new Map();
 async function discoveryMetadata(entry) {
-  const key = hash(entry.repo + "@" + entry.revision + ":" + entry.format),
+  const key = hash(
+      hubSession() +
+        ":" +
+        entry.repo +
+        "@" +
+        entry.revision +
+        ":" +
+        entry.format,
+    ),
     file = path.join(root, "metadata", key + ".json");
-  const stored = await read(file, null);
-  if (stored) return stored;
+  const stored = hubConnected() ? null : await read(file, null);
+  if (stored && !stored.meta.gated) return stored;
   if (state.offline) throw Error("No saved model metadata");
   if (!/^[a-f0-9]{40}$/.test(entry.revision || ""))
     throw Error("Revision metadata is unavailable");
@@ -53,13 +71,28 @@ async function discoveryMetadata(entry) {
       throw Error("Revision metadata does not match");
     const meta = {
       sha: full.sha,
-      gated: full.gated,
+      gated: Boolean(await repositoryAccess(entry.repo, full)),
       pipeline_tag: full.pipeline_tag,
       gguf: full.gguf ? { architecture: full.gguf.architecture } : null,
       siblings: (full.siblings || []).filter((f) => safeFile(f.rfilename)),
     };
+    if (entry.format === "GGUF" && !meta.gguf?.architecture && !meta.gated) {
+      const primary = meta.siblings.find(
+        (f) =>
+          /\.gguf$/i.test(f.rfilename) &&
+          !/lora|mmproj|imatrix/i.test(f.rfilename),
+      );
+      if (primary)
+        meta.gguf = {
+          architecture: await ggufArchitecture(
+            entry.repo,
+            entry.revision,
+            primary.rfilename,
+          ),
+        };
+    }
     let config = null;
-    if (entry.format === "MLX" && !full.gated) {
+    if (entry.format === "MLX" && !meta.gated) {
       const raw = JSON.parse(
         (await small(entry.repo, entry.revision, "config.json")).bytes.toString(
           "utf8",
@@ -80,7 +113,8 @@ async function discoveryMetadata(entry) {
       };
     }
     const value = { meta, config };
-    await write(file, value);
+    if (!hubConnected() && !full.gated && !full.private)
+      await write(file, value);
     return value;
   })();
   metadataPending.set(key, task);
@@ -99,9 +133,9 @@ export async function librarySearch({
   fit = "all",
   limit = 24,
 } = {}) {
-  if(task!=="coding") {
-    const {mediaLibrarySearch}=await import("./media-model-library.mjs");
-    return mediaLibrarySearch({query,task,sort,fresh,fit,limit});
+  if (task !== "coding" && task !== "all") {
+    const { mediaLibrarySearch } = await import("./media-model-library.mjs");
+    return mediaLibrarySearch({ query, task, sort, fresh, fit, limit });
   }
   if (
     typeof query !== "string" ||
@@ -114,21 +148,33 @@ export async function librarySearch({
     limit > 120
   )
     throw Error("Invalid model search");
-  const key = JSON.stringify({ query, format, sort, limit }),
+  const key = JSON.stringify({
+      query,
+      format,
+      sort,
+      limit,
+      task,
+      session: hubConnected() ? hubSession() : 0,
+    }),
     file = path.join(root, "search", hash(key) + ".json");
   let record;
   if (state.offline) {
-    record = await read(file, null);
+    record = hubConnected() ? null : await read(file, null);
     if (!record)
       throw Error("No saved results. Installed models are available offline.");
   } else if (!fresh && cache.get(key)?.expires > Date.now())
     record = cache.get(key).value;
   if (!record) {
-    const formats = format === "all" ? ["GGUF", "MLX"] : [format];
+    const formats =
+      task === "all"
+        ? ["Repository"]
+        : format === "all"
+          ? ["GGUF", "MLX"]
+          : [format];
     const responses = await Promise.allSettled(
       formats.map(async (format) => {
         const params = new URLSearchParams({
-          filter: format.toLowerCase(),
+          ...(task === "all" ? {} : { filter: format.toLowerCase() }),
           sort:
             sort === "latest"
               ? "createdAt"
@@ -150,8 +196,8 @@ export async function librarySearch({
             .filter(
               (m) =>
                 validRepo(m.id) &&
-                !m.private &&
-                (!m.pipeline_tag ||
+                (task === "all" ||
+                  !m.pipeline_tag ||
                   [
                     "text-generation",
                     "image-text-to-text",
@@ -195,7 +241,7 @@ export async function librarySearch({
         limit < 120 &&
         responses.some((r) => r.status === "fulfilled" && r.value.hasMore),
     };
-    await write(file, record);
+    if (!hubConnected()) await write(file, record);
     cache.set(key, { value: record, expires: Date.now() + 60000 });
   }
   await fs.mkdir(modelsDir, { recursive: true });
@@ -210,6 +256,10 @@ export async function librarySearch({
           entry = record.candidates[i];
         let compatibility;
         try {
+          if (task === "all") {
+            entries[i] = entry;
+            continue;
+          }
           const { meta, config } = await discoveryMetadata(entry);
           compatibility = discoveryCompatibility(meta, {
             format: entry.format,
@@ -231,7 +281,7 @@ export async function librarySearch({
   );
   return {
     entries:
-      fit === "fits"
+      task !== "all" && fit === "fits"
         ? entries.filter((e) => e.compatibility.status === "fits")
         : entries,
     errors: record.errors,
@@ -243,21 +293,19 @@ export async function librarySearch({
     hasMore: record.hasMore,
     limit,
     hardware: { cpu: hardware.cpu, memoryGB: hardware.memoryGB },
-    unknown: entries.filter((e) => e.compatibility.status === "unknown").length,
+    unknown: entries.filter((e) => e.compatibility?.status === "unknown")
+      .length,
   };
 }
 export async function libraryRepository(repo) {
-  if (!validRepo(repo)) throw Error("Enter publisher/model");
-  const meta = await (
-    await hub("https://huggingface.co/api/models/" + repo + "?blobs=true")
-  ).json();
-  if (!/^[a-f0-9]{40}$/.test(meta.sha))
-    throw Error("Repository revision is unavailable");
+  const meta = await repositoryMetadata(repo);
+  const access = await repositoryAccess(repo, meta);
   const files = (meta.siblings || []).filter((f) => safeFile(f.rfilename));
   return {
     repo,
     revision: meta.sha,
-    gated: !!meta.gated,
+    gated: !!access,
+    access,
     license: meta.cardData?.license || "",
     variants: files
       .filter(
@@ -290,10 +338,9 @@ export async function libraryPlan(input) {
   ).json();
   if (meta.sha !== revision)
     throw Error("Repository revision changed. Refresh the model.");
-  if (meta.gated)
-    throw Error(
-      "This model requires access on Hugging Face. Choose a public model.",
-    );
+  const access = await repositoryAccess(repo, meta);
+  if (access) throw Error(access);
+  meta.gated = false;
   const siblings = (meta.siblings || []).filter((f) => safeFile(f.rfilename));
   let files,
     architecture = null,
@@ -307,13 +354,18 @@ export async function libraryPlan(input) {
   )
     reason = `The ${meta.pipeline_tag} task is not supported by the coding runtime`;
   if (format === "GGUF") {
+    files = ggufFiles(siblings, filename, projector);
+    if (!reason)
+      meta.gguf = {
+        architecture: await ggufArchitecture(repo, revision, filename),
+      };
     const supported = discoveryCompatibility(meta, {
       format,
       hardware: hardwareInfo(),
     });
     architecture = supported.architecture;
-    if (supported.status === "unsupported") reason ||= supported.reason;
-    files = ggufFiles(siblings, filename, projector);
+    if (["unknown", "unsupported"].includes(supported.status))
+      reason ||= supported.reason;
   } else {
     const cfg = await small(repo, revision, "config.json"),
       config = JSON.parse(cfg.bytes.toString("utf8"));
@@ -395,13 +447,35 @@ export async function libraryPlan(input) {
       reason ||
       assessment.unavailable ||
       (disk.availableBytes <= size + 1024 ** 3
-        ? "Not enough disk space"
+        ? "Not enough disk space. Free " +
+          Math.ceil((size + 1024 ** 3 - disk.availableBytes) / 1024 ** 2) +
+          " MB or choose smaller weights."
         : null),
     license: meta.cardData?.license || "",
     createdAt: Date.now(),
   };
   plans.set(id, plan);
   return plan;
+}
+export async function downloadRepositoryFiles({ repo, revision, filenames }) {
+  const meta = await repositoryMetadata(repo, revision);
+  const access = await repositoryAccess(repo, meta);
+  if (access) throw Error(access);
+  const plan = snapshotManifest(repo, meta, filenames);
+  plans.set(plan.id, plan);
+  return libraryInstall(plan.id);
+}
+const snapshotPath = (id) => path.join(root, "snapshots", id);
+export async function downloadedFolder(id) {
+  if (!/^[a-f0-9]{24}$/.test(id || "")) throw Error("Invalid download");
+  await restore();
+  const job = jobs.get(id);
+  if (job?.format !== "Files" || job.status !== "complete")
+    throw Error("Wait for the download to finish.");
+  const folder = snapshotPath(id);
+  if (!(await fs.stat(folder).catch(() => null))?.isDirectory())
+    throw Error("Downloaded folder was moved. Download the files again.");
+  return folder;
 }
 const alive = (pid) => {
   if (!Number.isInteger(pid)) return false;
@@ -418,7 +492,7 @@ async function restore() {
     if (!/^[a-f0-9]{24}\.json$/.test(name) || running.has(name.slice(0, -5)))
       continue;
     const j = await read(path.join(root, "jobs", name), null);
-    if (j) {
+    if (j?.id === name.slice(0, -5)) {
       j.external =
         j.ownerPID !== process.pid &&
         alive(j.ownerPID) &&
@@ -451,6 +525,7 @@ export async function libraryInstall(id) {
   if (state.offline) throw Error("Downloads are unavailable offline");
   await restore();
   const plan = plans.get(id) || jobs.get(id)?.plan;
+  const raw = plan?.format === "Files";
   if (!plan) throw Error("Check the model files before downloading");
   if (
     !validRepo(plan.repo) ||
@@ -462,8 +537,9 @@ export async function libraryInstall(id) {
         !safeFile(a.filename) ||
         a.url !== urlFor(plan.repo, plan.revision, a.filename) ||
         !Number.isSafeInteger(a.size) ||
-        a.size < 1 ||
-        !/^[a-f0-9]{64}$/.test(a.sha256),
+        a.size < (raw ? 0 : 1) ||
+        (!/^[a-f0-9]{64}$/.test(a.sha256) &&
+          !(raw && /^[a-f0-9]{40}$/.test(a.gitBlob))),
     )
   )
     throw Error("Invalid saved download plan. Check the model files again.");
@@ -472,19 +548,32 @@ export async function libraryInstall(id) {
   if (running.has(id)) return jobs.get(id);
   if (running.size >= 2)
     throw Error("Pause a download before starting another");
-  const assessment = assessHardware(hardwareInfo(), plan.size);
-  if (!assessment.compatible) throw Error(assessment.unavailable);
-  const target = path.join(
-      modelsDir,
-      plan.repo.replace("/", "--"),
-      plan.revision.slice(0, 12) + "-" + id.slice(0, 8),
-    ),
+  if (!raw) {
+    const assessment = assessHardware(hardwareInfo(), plan.size);
+    if (!assessment.compatible) throw Error(assessment.unavailable);
+  }
+  const target = raw
+      ? snapshotPath(id)
+      : path.join(
+          modelsDir,
+          plan.repo.replace("/", "--"),
+          plan.revision.slice(0, 12) + "-" + id.slice(0, 8),
+        ),
     stage = path.join(root, "downloads", id, "model");
   if (
     jobs.get(id)?.status === "complete" &&
     (await fs.stat(target).catch(() => false))
   )
     return jobs.get(id);
+  if (raw && !jobs.has(id)) {
+    const free = (await diskInfo(root)).availableBytes;
+    if (free < plan.size + 512 * 1024 ** 2)
+      throw Error(
+        "Free " +
+          ((plan.size + 512 * 1024 ** 2 - free) / 1024 ** 3).toFixed(2) +
+          " GB of disk space or select fewer files.",
+      );
+  }
   const lockFile = path.join(root, "jobs", id + ".lock");
   let lock;
   try {
@@ -517,19 +606,31 @@ export async function libraryInstall(id) {
   await saveJob(job);
   (async () => {
     try {
+      if (raw && (await fs.stat(target).catch(() => null))?.isDirectory()) {
+        job.received = plan.size;
+        job.status = "complete";
+        job.completedAt = Date.now();
+        return;
+      }
       let done = 0;
       for (const a of plan.files) {
         if (state.offline) controller.abort();
         controller.signal.throwIfAborted();
         const dest = path.join(stage, a.filename);
-        const receipt = await read(dest + ".verified.json", null),
+        const temporary = raw
+          ? path.join(root, "downloads", id, "transfer", hash(a.filename))
+          : dest;
+        const receipt = await read(temporary + ".verified.json", null),
           stat = await fs.stat(dest).catch(() => null);
         if (!(
           stat?.size === a.size &&
-          receipt?.sha256 === a.sha256 &&
+          receipt &&
+          receipt.sha256 === a.sha256 &&
+          receipt.gitBlob === a.gitBlob &&
           receipt?.mtime === stat.mtimeMs
         )) {
           await verifiedDownload(a, dest, {
+            temporary,
             signal: AbortSignal.any([
               controller.signal,
               AbortSignal.timeout(4 * 60 * 60 * 1000),
@@ -540,7 +641,8 @@ export async function libraryInstall(id) {
               job.status = status === "verifying" ? "verifying" : "downloading";
             },
           });
-          await write(dest + ".verified.json", {
+          await write(temporary + ".verified.json", {
+            gitBlob: a.gitBlob,
             sha256: a.sha256,
             mtime: (await fs.stat(dest)).mtimeMs,
           });
@@ -555,7 +657,7 @@ export async function libraryInstall(id) {
           throw Error(
             check?.unavailable || "Downloaded MLX model is incomplete",
           );
-      } else
+      } else if (!raw)
         for (const a of plan.files) {
           const handle = await fs.open(path.join(stage, a.filename), "r");
           try {
@@ -572,28 +674,36 @@ export async function libraryInstall(id) {
         }
       job.status = "installing";
       await saveJob(job);
-      await write(path.join(stage, ".source.json"), {
-        repo: plan.repo,
-        revision: plan.revision,
-        format: plan.format,
-        libraryId: id,
-      });
+      if (plan.format === "MLX") {
+        const { ensureMLX } = await import("./mlx-runtime.mjs");
+        await ensureMLX();
+        controller.signal.throwIfAborted();
+      }
+      if (!raw)
+        await write(path.join(stage, ".source.json"), {
+          repo: plan.repo,
+          revision: plan.revision,
+          format: plan.format,
+          libraryId: id,
+        });
       await fs.mkdir(path.dirname(target), { recursive: true });
       await fs.rename(stage, target);
-      const installed = await discoverModels();
-      const match = installed.find(
-        (m) => m.path === target || m.path.startsWith(target + path.sep),
-      );
-      if (!match) throw Error("Downloaded model was not recognized");
-      job.modelId = match.id;
+      if (!raw) {
+        const installed = await discoverModels();
+        const match = installed.find(
+          (m) => m.path === target || m.path.startsWith(target + path.sep),
+        );
+        if (!match) throw Error("Downloaded model was not recognized");
+        job.modelId = match.id;
+      }
       job.status = "complete";
       job.completedAt = Date.now();
     } catch (e) {
       job.status = controller.signal.aborted ? "paused" : "error";
       job.error = controller.signal.aborted ? undefined : e.message;
     } finally {
-      running.delete(id);
       await saveJob(job);
+      running.delete(id);
       await lock.close();
       await fs.rm(lockFile, { force: true });
     }
