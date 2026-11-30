@@ -5,13 +5,6 @@
     "repository": "https://github.com/SEStarkman/cracked-code.git",
     "releaseBranch": "main"
   },
-  "website": {
-    "directory": "website",
-    "hosting": "firebase",
-    "projectId": "starklabs-crackedcode",
-    "siteId": "starklabs-crackedcode",
-    "url": "https://starklabs-crackedcode.web.app"
-  },
   "ci": {
     "platform": "github-actions",
     "workflow": "checks.yml"

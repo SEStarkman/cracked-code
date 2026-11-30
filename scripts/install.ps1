@@ -1,7 +1,8 @@
-# Installs crackedcode from source on Windows:
+# Installs the latest crackedcode release from source on Windows:
 #   irm https://starklabs-crackedcode.web.app/install.ps1 | iex
 # It clones https://github.com/SEStarkman/cracked-code into %USERPROFILE%\cracked-code
-# (set CRACKEDCODE_DIR to change that), builds the editor and starts it.
+# (set CRACKEDCODE_DIR to change that), checks out the latest release tag,
+# builds the editor and starts it. Set CRACKEDCODE_NO_START=1 to skip the start.
 & {
   $ErrorActionPreference = "Stop"
   $Repo = "https://github.com/SEStarkman/cracked-code.git"
@@ -25,26 +26,42 @@
     Fail "found Node.js $version. crackedcode needs Node.js 24.18 or a later 24.x release."
   }
 
+  # Every vX.Y.Z tag is a published stable release; pick the highest.
+  $tags = & git ls-remote --tags --refs $Repo "refs/tags/v*"
+  if ($LASTEXITCODE -ne 0) { Fail "could not list releases at $Repo." }
+  $release = $tags |
+    ForEach-Object { if ($_ -match "refs/tags/v(\d+\.\d+\.\d+)$") { [version]$Matches[1] } } |
+    Sort-Object -Descending |
+    Select-Object -First 1
+  if (-not $release) { Fail "could not find a release at $Repo." }
+  $tag = "v$release"
+
   $dir = if ($env:CRACKEDCODE_DIR) { $env:CRACKEDCODE_DIR } else { Join-Path $env:USERPROFILE "cracked-code" }
   if (Test-Path (Join-Path $dir ".git")) {
     $origin = (& git -C $dir remote get-url origin 2>$null)
     if ($origin -notmatch "SEStarkman/cracked-code") { Fail "$dir already exists and is not a crackedcode clone. Set CRACKEDCODE_DIR to another folder." }
-    Write-Host "Updating $dir"
-    Run git @("-C", $dir, "pull", "--ff-only")
+    Write-Host "Updating $dir to crackedcode $release"
+    Run git @("-C", $dir, "fetch", "--quiet", "--tags", "--force", "origin")
   } elseif (Test-Path $dir) {
     Fail "$dir already exists. Set CRACKEDCODE_DIR to another folder."
   } else {
-    Write-Host "Cloning crackedcode into $dir"
-    Run git @("clone", $Repo, $dir)
+    Write-Host "Downloading crackedcode $release into $dir"
+    Run git @("clone", "--quiet", $Repo, $dir)
   }
+  & git -C $dir -c advice.detachedHead=false checkout --quiet $tag
+  if ($LASTEXITCODE -ne 0) { Fail "could not check out $tag in $dir. Commit or discard local changes there, then run this again." }
 
   Push-Location $dir
   try {
     Write-Host "Building crackedcode. The first build takes a while."
     Run npm @("run", "desktop:install")
+    if ($env:CRACKEDCODE_NO_START -eq "1") {
+      Write-Host "Installed crackedcode $release. Start it with: cd `"$dir`"; npm run desktop"
+      return
+    }
     Write-Host "Starting crackedcode"
     Run npm @("run", "desktop")
-    Write-Host "Installed. Start it again later with: cd `"$dir`"; npm run desktop"
+    Write-Host "Installed crackedcode $release. Start it again later with: cd `"$dir`"; npm run desktop"
   } finally {
     Pop-Location
   }

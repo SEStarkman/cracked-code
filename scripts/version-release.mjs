@@ -18,6 +18,11 @@ const lock = JSON.parse(await fs.readFile("package-lock.json", "utf8"));
 lock.version = next;
 lock.packages[""].version = next;
 await fs.writeFile("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
+// The README's manual install clones the release tag.
+const readme = await fs.readFile("README.md", "utf8");
+const pinned = "--branch v" + pkg.version + " ";
+if (!readme.includes(pinned)) throw Error("README.md does not pin v" + pkg.version);
+await fs.writeFile("README.md", readme.replaceAll(pinned, "--branch v" + next + " "));
 console.log(
   "Selected",
   next,
