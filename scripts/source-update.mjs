@@ -6,6 +6,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import {
   installRoot,
   readInstalled,
+  usableNode,
   run,
   binary,
   profileArgs,
@@ -91,22 +92,23 @@ if (mode === "--restart") {
         .version !== version
     )
       throw Error("The tagged source does not match the announced release.");
+    // The recorded Node.js can disappear when a version manager upgrades it.
+    const node = await usableNode(installed);
     const env = {
       ...process.env,
-      npm_execpath: installed.npm,
-      PATH: path.dirname(installed.node) + path.delimiter + process.env.PATH,
+      PATH: path.dirname(node) + path.delimiter + process.env.PATH,
     };
+    if (node === installed.node) env.npm_execpath = installed.npm;
     // A GUI-launched editor can inherit npm/Electron production settings.
     // The source checkout needs the compiler and the regular Electron startup path.
     delete env.NODE_ENV;
     delete env.ELECTRON_RUN_AS_NODE;
     delete env.VSCODE_PORTABLE;
     // Installed system Node runs the verified tag. Never build from the user's open workspace.
-    await run(
-      installed.node,
-      [path.join(source, "scripts/source-install.mjs")],
-      { cwd: source, env },
-    );
+    await run(node, [path.join(source, "scripts/source-install.mjs")], {
+      cwd: source,
+      env,
+    });
   } finally {
     await fs.rm(scratch, { recursive: true, force: true, maxRetries: 4 });
   }

@@ -11,6 +11,7 @@ import {
   binary,
   npmCli,
   profileArgs,
+  stableNode,
 } from "./source-paths.mjs";
 import { compareVersions } from "../server/release-check.mjs";
 import { probe } from "./source-probe.mjs";
@@ -80,7 +81,7 @@ if (process.argv.includes("--start")) {
       version,
       dir: candidate,
       previous: installed?.dir || null,
-      node: process.execPath,
+      node: await stableNode(),
       npm,
     };
     const temp = path.join(lock, "current.json");
