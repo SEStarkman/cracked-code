@@ -59,12 +59,18 @@ jobs:
           ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
+    # In-app updates build under paths with spaces (macOS "Application Support"),
+    # so build from one here too.
+    defaults:
+      run:
+        working-directory: cracked code
     steps:
       - if: runner.os == 'Windows'
         run: git config --global core.longpaths true
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+          path: cracked code
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
         with:
           node-version: 26.13.1
