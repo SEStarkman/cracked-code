@@ -23,7 +23,7 @@ The script ([`install.sh`](scripts/install.sh), [`install.ps1`](scripts/install.
 To do the same by hand, clone the latest release tag, then build and start it:
 
 ```sh
-git clone --branch v0.16.0 https://github.com/SEStarkman/cracked-code.git
+git clone --branch v0.16.1 https://github.com/SEStarkman/cracked-code.git
 cd cracked-code
 npm run desktop:install
 npm run desktop
