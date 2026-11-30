@@ -519,8 +519,10 @@ async function offerSourceUpdate(release) {
   if (choice !== action || !installed) return;
 
   const helper = path.join(helpers, "source-update.mjs");
+  let node;
   const { spawn } = require("node:child_process");
   try {
+    node = await paths.usableNode(installed);
     if (!staged) {
       if ((await request("/api/bootstrap")).offline) return;
       await vscode.window.withProgress(
@@ -530,7 +532,7 @@ async function offerSourceUpdate(release) {
         },
         async () => {
           const child = spawn(
-            installed.node,
+            node,
             [helper, "--install", release.version, release.commit],
             {
               cwd: paths.installRoot(),
@@ -585,7 +587,7 @@ async function offerSourceUpdate(release) {
     }
     const pid = Number(process.env.VSCODE_PID || process.ppid);
     const profile = paths.profileForStorage(context.globalStorageUri.fsPath);
-    const child = spawn(installed.node, [helper, "--restart", String(pid), profile || ""], {
+    const child = spawn(node, [helper, "--restart", String(pid), profile || ""], {
       cwd: paths.installRoot(),
       detached: true,
       stdio: "ignore",

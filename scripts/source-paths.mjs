@@ -124,3 +124,64 @@ export function profileForStorage(storage) {
     user = path.dirname(path.dirname(user));
   return path.basename(user) === "User" ? path.dirname(user) : null;
 }
+
+const nodeName = process.platform === "win32" ? "node.exe" : "node";
+const isFile = (file) =>
+  fs.stat(file).then(
+    (s) => s.isFile(),
+    () => false,
+  );
+
+// Version managers such as Homebrew, nvm and fnm keep each Node.js release in a
+// versioned folder that an upgrade deletes. Record the PATH entry that points
+// at this Node (for example /opt/homebrew/bin/node) so later updates keep working.
+export async function stableNode(
+  execPath = process.execPath,
+  searchPath = process.env.PATH || "",
+) {
+  const real = await fs.realpath(execPath).catch(() => execPath);
+  for (const dir of searchPath.split(path.delimiter)) {
+    if (!dir) continue;
+    const candidate = path.join(dir, nodeName);
+    if (path.resolve(candidate) === path.resolve(execPath)) return execPath;
+    if (
+      await fs.realpath(candidate).then(
+        (r) => r === real,
+        () => false,
+      )
+    )
+      return candidate;
+  }
+  return execPath;
+}
+
+// The recorded Node.js if it still exists, otherwise a Node.js from PATH or the
+// usual install locations. A GUI-launched editor has a short PATH, so the
+// common Homebrew and system locations are checked too.
+export async function usableNode(
+  installed,
+  searchPath = process.env.PATH || "",
+) {
+  const candidates = [
+    installed.node,
+    ...searchPath
+      .split(path.delimiter)
+      .filter(Boolean)
+      .map((dir) => path.join(dir, nodeName)),
+    ...(process.platform === "win32"
+      ? [
+          path.join(
+            process.env.ProgramFiles || "C:\\Program Files",
+            "nodejs",
+            nodeName,
+          ),
+        ]
+      : ["/opt/homebrew/bin/node", "/usr/local/bin/node", "/usr/bin/node"]),
+  ];
+  for (const file of candidates) if (file && (await isFile(file))) return file;
+  throw Error(
+    "Node.js is no longer at " +
+      installed.node +
+      ". Install Node.js 26.13.1 or later, then try the update again.",
+  );
+}
