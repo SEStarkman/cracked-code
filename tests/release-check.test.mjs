@@ -7,22 +7,13 @@ import {
 } from "../server/release-check.mjs";
 function release(version = "0.13.0") {
   const repo = "https://github.com/SEStarkman/cracked-code";
-  const name = "crackedcode-macos-arm64.zip";
+
   return {
     tag_name: "v" + version,
     draft: false,
     prerelease: false,
     html_url: repo + "/releases/tag/v" + version,
-    assets: [
-      {
-        name,
-        state: "uploaded",
-        size: 123,
-        digest: "sha256:" + "a".repeat(64),
-        browser_download_url:
-          repo + "/releases/download/v" + version + "/" + name,
-      },
-    ],
+    target_commitish: "a".repeat(40),
   };
 }
 function fixture(options = {}) {
@@ -64,8 +55,8 @@ test("new qualified release notifies once, survives restart state and manual che
   assert.equal(f.events[0][1].version, "0.13.0");
   assert.equal(f.calls[0][0], releaseFeed);
   assert.equal(
-    f.events[0][1].artifact,
-    release().assets[0].browser_download_url,
+    f.events[0][1].commit,
+    release().target_commitish,
   );
   assert.equal(f.events[0][1].releasePage, release().html_url);
   await f.checker.check();
@@ -103,14 +94,7 @@ test("malformed, prerelease, incomplete and redirected links cannot become updat
     { draft: true },
     { prerelease: true },
     { html_url: "https://example.com/latest" },
-    { assets: [] },
-    ...[
-      { state: "new" },
-      { size: 0 },
-      { digest: null },
-      { name: "windows.zip" },
-      { browser_download_url: "https://example.com/download" },
-    ].map((patch) => ({ assets: [{ ...release().assets[0], ...patch }] })),
+    { target_commitish: "main" }, { target_commitish: null },
   ]) {
     assert.throws(() => qualifiedRelease({ ...release(), ...patch }));
     const f = fixture({
@@ -178,7 +162,7 @@ test("oversized metadata is rejected and unsupported platforms never contact the
   });
   await f.checker.check(true);
   assert.deepEqual(f.events, [["unavailable"]]);
-  const unsupported = fixture({ platform: "linux" });
+  const unsupported = fixture({ platform: "freebsd" });
   await unsupported.checker.check(true);
   assert.equal(unsupported.calls.length, 0);
   assert.deepEqual(unsupported.events, [["unsupported"]]);

@@ -1,0 +1,93 @@
+name: Desktop source release
+on:
+  pull_request:
+    paths:
+      [
+        "package.json",
+        "workbench/source.json",
+        "scripts/source-*.mjs",
+        "workbench/source-probe.cjs",
+        ".github/workflows/source-release.yml",
+      ]
+  push:
+    branches: [main]
+    paths: ["package.json"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.version.outputs.release }}
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - id: version
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_EVENT_NAME" == push ]]; then
+            previous=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0)).version")
+            node --input-type=module -e "import {compareVersions} from './server/release-check.mjs'; console.log('release='+(compareVersions(process.argv[1],process.argv[2])>0))" "$version" "$previous" >> "$GITHUB_OUTPUT"
+          fi
+  native:
+    needs: version
+    if: github.event_name != 'push' || needs.version.outputs.release == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        os:
+          [
+            macos-15-intel,
+            macos-15,
+            windows-2025,
+            windows-11-arm,
+            ubuntu-24.04,
+            ubuntu-24.04-arm,
+          ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    steps:
+      - if: runner.os == 'Windows'
+        run: git config --global core.longpaths true
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1
+        with:
+          node-version: 24.18.0
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools xvfb
+      - if: runner.os == 'Linux'
+        run: xvfb-run -a npm run desktop:install
+        env:
+          CRACKEDCODE_QUALIFY_CODING: "1"
+      - if: runner.os != 'Linux'
+        run: npm run desktop:install
+        env:
+          CRACKEDCODE_QUALIFY_CODING: "1"
+  publish:
+    needs: [version, native]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the tested source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            test "$(gh release view "v$VERSION" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          else
+            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "crackedcode $VERSION" --generate-notes
+          fi

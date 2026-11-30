@@ -69,7 +69,7 @@ test("hardware flags cover RAM, disk, incomplete shards and unsupported executio
   assert.equal(
     discoveryCompatibility(meta, {
       format: "GGUF",
-      hardware: { ...hardware, arch: "x64" },
+      hardware: { ...hardware, arch: "ia32" },
     }).status,
     "unsupported",
   );

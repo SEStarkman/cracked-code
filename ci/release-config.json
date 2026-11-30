@@ -25,18 +25,16 @@
   "downloads": {
     "baseUrl": "https://github.com/SEStarkman/cracked-code/releases",
     "publicReleaseRequires": [
-      "developer-id",
-      "notarization",
-      "gatekeeper",
-      "clean-profile-coding",
-      "cold-media-install",
-      "character-video-qualification"
+      "native-source-builds",
+      "clean-profile-model-library",
+      "coding-inference-on-compatible-hardware"
     ]
   },
   "updates": {
     "enabled": false,
     "baseUrl": null,
     "bootstrapVersion": "0.13.0",
-    "transport": "code-oss-squirrel"
+    "transport": "code-oss-squirrel",
+    "sourceWorkflow": "source-release.yml"
   }
 }

@@ -4,7 +4,7 @@ The root MIT license covers original crackedcode source. It does not replace ups
 
 | Component | Source / license location |
 | --- | --- |
-| VSCodium / Code - OSS | [VSCodium](https://github.com/VSCodium/vscodium), [Code - OSS](https://github.com/microsoft/vscode); pinned in `workbench/upstream.json`. The build preserves `LICENSE.txt` and `ThirdPartyNotices.txt`. |
+| VSCodium / Code - OSS | [VSCodium](https://github.com/VSCodium/vscodium), [Code - OSS](https://github.com/microsoft/vscode); the source build pins Code - OSS in `workbench/source.json` and the legacy Mac build pins VSCodium in `workbench/upstream.json`. The build preserves `LICENSE.txt` and `ThirdPartyNotices.txt`. |
 | llama.cpp | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp), MIT; pinned runtime assets retain their notices. |
 | stable-diffusion.cpp | [leejet/stable-diffusion.cpp](https://github.com/leejet/stable-diffusion.cpp), MIT; downloaded assets retain their licenses. |
 | Chromium / Playwright | [Chromium](https://www.chromium.org/), [Playwright](https://github.com/microsoft/playwright); their upstream notices/licenses remain applicable to downloaded browser assets. |

@@ -21,5 +21,5 @@ await fs.writeFile("package-lock.json", JSON.stringify(lock, null, 2) + "\n");
 console.log(
   "Selected",
   next,
-  "— commit before building the signed GitHub release.",
+  "— commit before building the GitHub source release.",
 );

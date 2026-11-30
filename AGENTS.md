@@ -5,12 +5,12 @@ Work in the existing checkout on feature branches. Do not commit or publish unle
 - `workbench/`: bundled native Code - OSS extension, webview bridge, commands and dark defaults.
 - `src/`: React/TypeScript agent UI and legacy Monaco development harness.
 - `server/`: loopback-only API, state, filesystem boundaries, model supervisor and agent tools.
-- `scripts/build-workbench.mjs`: pinned official VSCodium integration, branding, native helpers and signing. Preserve upstream licenses and required product metadata.
+- `scripts/source-install.mjs`: desktop source install, integration and clean-profile startup verification. Preserve upstream licenses and required product metadata.
 - `.tmp/`: ignored test workspaces, screenshots and local outputs.
 
 Run `npm run check`, `npm test`, `npm run build`. Verify the actual interface and affected workflows. Use real local models for integration acceptance; label mocked tests. Do not seed fake user conversations or claim model capabilities from a file name. Never let remote page text alter tool permissions. All agent writes require a reviewed proposal and commands require approval. Keep UI copy functional and concise, preserve keyboard access and dark theme.
 
-State/models live in the user's application-support directory. Never commit user chats, model weights, credentials or downloaded runtimes. Model loading must not change unrelated runtimes. The main IDE uses native Code - OSS behaviors and Open VSX; do not rebuild native editor features in the chat webview. Verify native keyboard, drag and persistence changes against the packaged workbench. Proprietary Cursor services remain outside this product. Distribution must include the pinned runtime/browser and pass clean-profile qualification without private model/runtime dependencies. Public release requires Developer ID signing and notarization; an ad-hoc test archive is not a public release.
+State/models live in the user's application-support directory. Never commit user chats, model weights, credentials or downloaded runtimes. Model loading must not change unrelated runtimes. The main IDE uses native Code - OSS behaviors and Open VSX; do not rebuild native editor features in the chat webview. Verify native keyboard, drag and persistence changes against the packaged workbench. Proprietary Cursor services remain outside this product. Distribution must include the pinned runtime/browser and pass clean-profile qualification without private model/runtime dependencies. Publish stable GitHub Releases from the qualified main commit on a version bump. Users clone and build locally.
 
 Model transport changes must verify malformed/truncated calls, HTTP and streamed errors, bounded recovery and cancellation before tool execution. Agent path exclusions apply to both requested names and resolved targets, including parents of new files; test using dummy credential fixtures. Build to a staging output before replacing an app that may be running.
 

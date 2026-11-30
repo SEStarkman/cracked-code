@@ -1,0 +1,29 @@
+{
+  "repository": "https://github.com/microsoft/vscode.git",
+  "tag": "1.143.1",
+  "commit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
+  "node": "24.18.0",
+  "llama": "b12603",
+  "runtimes": {
+    "darwin-x64": [
+      "macos-x64.tar.gz",
+      "735c85b77109618abc7ac3e8ee0eb950da206be2cc5b8c5e9a6155f030b85503"
+    ],
+    "linux-x64": [
+      "ubuntu-x64.tar.gz",
+      "1bb44c7887cbef0bacdd17d6c074526e7e772fa6026459b1c05b9a5cc96396a8"
+    ],
+    "linux-arm64": [
+      "ubuntu-arm64.tar.gz",
+      "84c87b1ab1601802bb35c69b0eae8b21270d96c6e3061748f5b1691a71c6223b"
+    ],
+    "win32-x64": [
+      "win-cpu-x64.zip",
+      "fb7bba6bd63546c5beeaf55e413c477b609f228f87a035fd0b5ee59dd156c2f7"
+    ],
+    "win32-arm64": [
+      "win-cpu-arm64.zip",
+      "71b2605bf4d62e7a59f3a06a98f2d1c8af8a17801cb24e08384645121c157441"
+    ]
+  }
+}

@@ -1,0 +1,170 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { execFileSync } from "node:child_process";
+import { workbenchManifest } from "./workbench-manifest.mjs";
+import { installSourceAssets } from "./source-assets.mjs";
+import { run, npmCli, binary } from "./source-paths.mjs";
+
+export async function configureEditor(src) {
+  const file = path.join(src, "product.json");
+  const product = JSON.parse(await fs.readFile(file, "utf8"));
+  Object.assign(product, {
+    nameShort: "crackedcode",
+    nameLong: "crackedcode",
+    applicationName: "crackedcode",
+    dataFolderName: ".crackedcode-workbench",
+    sharedDataFolderName: ".crackedcode-workbench-shared",
+    darwinBundleIdentifier: "com.starklabs.crackedcode.workbench",
+    urlProtocol: "crackedcode",
+    win32MutexName: "crackedcode",
+    win32AppUserModelId: "StarkLabs.crackedcode",
+    linuxDesktopName: "crackedcode",
+    enableTelemetry: false,
+    extensionsGallery: {
+      serviceUrl: "https://open-vsx.org/vscode/gallery",
+      itemUrl: "https://open-vsx.org/vscode/item",
+    },
+    reportIssueUrl: "https://github.com/SEStarkman/cracked-code/issues",
+    builtInExtensions: [],
+  });
+  delete product.updateUrl;
+  await fs.writeFile(file, JSON.stringify(product, null, 2));
+  // The public Code - OSS configuration omits the Copilot extension. Its upstream
+  // packaging task unconditionally prepares a shim for that absent extension.
+  const tasks = path.join(src, "build/gulpfile.vscode.ts");
+  const text = await fs.readFile(tasks, "utf8");
+  const shim =
+    ",\n\t\t\tprepareCopilotRipgrepShimTask(platform, arch, destinationFolderName)";
+  if (text.split(shim).length !== 2)
+    throw Error("Review the Code - OSS packaging task against the source pin.");
+  await fs.writeFile(tasks, text.replace(shim, ""));
+  await fs.copyFile(
+    "workbench/icon.icns",
+    path.join(src, "resources/darwin/code.icns"),
+  );
+}
+
+export async function buildWorkbench(root, work) {
+  const config = JSON.parse(
+    await fs.readFile(path.join(root, "workbench/source.json"), "utf8"),
+  );
+  const target = process.platform + "-" + process.arch;
+  if (target !== "darwin-arm64" && !Object.hasOwn(config.runtimes, target))
+    throw Error("Unsupported desktop target: " + target);
+  const [major, minor] = process.versions.node.split(".").map(Number);
+  if (major !== 24 || minor < 18)
+    throw Error("Install Node.js 24.18.0 or a newer 24.x before building.");
+  const npm = await npmCli();
+  const src = path.join(work, "vscode");
+  await run("git", [
+    "clone",
+    "--quiet",
+    "--depth=1",
+    "--branch",
+    config.tag,
+    config.repository,
+    src,
+  ]);
+  const sha = execFileSync("git", ["rev-parse", "HEAD"], {
+    cwd: src,
+    encoding: "utf8",
+  }).trim();
+  if (sha !== config.commit)
+    throw Error("Code - OSS source revision differs from the pin");
+  await configureEditor(src);
+  await run(process.execPath, [npm, "ci", "--no-audit", "--no-fund"], {
+    cwd: src,
+  });
+  await run(process.execPath, [npm, "run", "gulp", "vscode-" + target], {
+    cwd: src,
+  });
+  return finishWorkbench(root, work, config);
+}
+
+export async function finishWorkbench(root, work, config) {
+  const dir = path.join(
+    work,
+    "VSCode-" + process.platform + "-" + process.arch,
+  );
+  await fs.access(binary(dir));
+  const resources =
+    process.platform === "darwin"
+      ? path.join(dir, "crackedcode.app/Contents/Resources")
+      : path.join(dir, "resources");
+  const appRoot = path.join(resources, "app");
+  for (const name of [
+    "github-authentication",
+    "microsoft-authentication",
+    "github",
+    "remote-server",
+  ]) {
+    await fs.rm(path.join(appRoot, "extensions", name), {
+      recursive: true,
+      force: true,
+    });
+  }
+  const ext = path.join(resources, "app/extensions/crackedcode-local");
+  await fs.mkdir(ext, { recursive: true });
+  const manifest = await workbenchManifest(root);
+  for (const name of [
+    "bridge.js",
+    "extension.cjs",
+    "code.svg",
+    "models.svg",
+    "source-probe.cjs",
+  ])
+    await fs.copyFile(path.join(root, "workbench", name), path.join(ext, name));
+  await fs.copyFile(
+    path.join(root, "workbench/default-settings.json"),
+    path.join(ext, "profile-defaults.json"),
+  );
+  await fs.cp(path.join(root, "dist"), path.join(ext, "media"), {
+    recursive: true,
+  });
+  await fs.cp(path.join(root, "server"), path.join(ext, "server"), {
+    recursive: true,
+    filter: (p) => !p.endsWith(".pyc") && !p.endsWith("__pycache__"),
+  });
+  // Install only the locked, pure JavaScript runtime dependencies inside the extension.
+  await fs.copyFile(
+    path.join(root, "package.json"),
+    path.join(ext, "package.json"),
+  );
+  await fs.copyFile(
+    path.join(root, "package-lock.json"),
+    path.join(ext, "package-lock.json"),
+  );
+  await run(
+    process.execPath,
+    [
+      await npmCli(),
+      "ci",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+    ],
+    { cwd: ext },
+  );
+  await fs.unlink(path.join(ext, "package-lock.json"));
+  await fs.writeFile(
+    path.join(ext, "package.json"),
+    JSON.stringify(manifest, null, 2),
+  );
+  await installSourceAssets(path.join(ext, "native-assets"), config, work);
+  for (const name of ["LICENSE", "THIRD_PARTY_NOTICES.md"])
+    await fs.copyFile(path.join(root, name), path.join(ext, name));
+  const scripts = path.join(ext, "source-tools");
+  await fs.mkdir(scripts, { recursive: true });
+  for (const name of ["source-paths.mjs", "source-update.mjs"])
+    await fs.copyFile(
+      path.join(root, "scripts", name),
+      path.join(scripts, name),
+    );
+  if (process.platform === "darwin") {
+    const app = path.join(dir, "crackedcode.app");
+    await run("/usr/bin/codesign", ["--force", "--deep", "--sign", "-", app]);
+    await run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app]);
+  }
+  return { dir, ext };
+}

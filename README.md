@@ -1,17 +1,22 @@
 # crackedcode
 
-crackedcode is an open-source Mac editor built on VSCodium. Download a local model, ask it to work on your code, and review its changes. You can also generate images and videos locally.
+An open-source desktop code editor for local models. Open a project, choose a model in the Model Library, and chat about your code or review edits from the agent.
 
 ## Install
 
-1. [Download crackedcode for Apple silicon](https://github.com/SEStarkman/cracked-code/releases/latest/download/crackedcode-macos-arm64.zip).
-2. Unzip the download, drag **crackedcode.app** into **Applications**, and open it.
-3. Open **Model Library → Discover** and choose a model that fits your Mac.
+Install Git, Python 3, Node.js 24.18 or later in the 24.x series, and the [build tools for your operating system](docs/releases.md#build-tools). Run these commands in a terminal:
 
-The editor requires macOS 14 or later and at least 8 GB of memory. Image and video generation require macOS 26 or later. Models download separately. Your chats and models stay on your Mac when you replace the app.
+```sh
+git clone https://github.com/SEStarkman/cracked-code.git
+cd cracked-code
+npm run desktop:install
+npm run desktop
+```
+
+The first install compiles crackedcode and Code - OSS and downloads pinned runtime dependencies. In **Model Library → Discover → Coding**, select a compatible GGUF model and choose **Download**. Models download separately. The desktop build targets macOS, Windows and Linux on x64 and arm64. MLX and native media generation require Apple silicon.
 
 ## Updates
 
-Starting with 0.13.0, crackedcode checks GitHub Releases once a day while open and online. When it offers an update, download the ZIP, quit crackedcode, and replace the app in the same folder. You can check anytime through **⌘⇧P → crackedcode: Check for Updates**.
+The editor checks GitHub Releases daily while online. Choose **Install and restart** to build the new version locally. Chats, models and working copies stay in place. If you installed the old Mac ZIP, run the source install above once to switch.
 
-[User guide](docs/user-guide.md) · [Build from source or contribute](CONTRIBUTING.md) · [Release notes](https://github.com/SEStarkman/cracked-code/releases) · [MIT license](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+[User guide](docs/user-guide.md) · [Contributing](CONTRIBUTING.md) · [Releases](https://github.com/SEStarkman/cracked-code/releases) · [MIT license](LICENSE)

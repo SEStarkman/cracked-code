@@ -53,6 +53,7 @@ test("one-click setup resolves a pinned conversion of the same model and only in
     urlFor: () => "",
   });
   mock("hardware", {
+    supportsCodingRuntime: () => true,
     hardwareInfo: () => ({
       platform: "darwin",
       arch: "arm64",

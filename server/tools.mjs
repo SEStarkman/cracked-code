@@ -335,6 +335,7 @@ export async function commandRun(
   emit,
   { timeoutMs = 60000 } = {},
 ) {
+  if (process.platform !== "darwin") throw Error("Agent shell commands require the macOS command sandbox. Run project commands in the editor terminal on this platform.");
   if (typeof command !== "string" || command.length > 3000)
     throw new Error("Invalid command");
   const cache = path.join(dataDir, "command-cache");

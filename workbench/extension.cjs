@@ -509,6 +509,7 @@ async function activate(ctx) {
   );
   const config = vscode.workspace.getConfiguration();
   // Other defaults are contributed declaratively. Seed only application-scoped settings.
+  async function seedAppSettings() {
   for (const key of [
     "telemetry.telemetryLevel",
     "update.mode",
@@ -527,6 +528,7 @@ async function activate(ctx) {
     } catch (e) {
       output.appendLine(`Could not apply default ${key}: ${e.message}`);
     }
+  }
   }
   const storage =
     context.storageUri?.fsPath ||
@@ -612,25 +614,37 @@ async function activate(ctx) {
     log: (message) => output.appendLine(message),
     notify: async (status, release) => {
       if (status === "available") {
-        const choice = await vscode.window.showInformationMessage(
-          `crackedcode ${release.version} is available.`,
-          "View on GitHub",
-          "Download",
-        );
-        if (choice)
-          await vscode.env.openExternal(
-            vscode.Uri.parse(
-              choice === "Download"
-                ? release.artifact
-                : release.releasePage,
-            ),
-          );
+        const sourceTools=path.join(context.extensionPath,"source-tools");
+        const paths=await import(pathToFileURL(path.join(sourceTools,"source-paths.mjs")).href).catch(()=>null);
+        const installed=await paths?.readInstalled().catch(()=>null);
+        const choices=installed ? ["Install and restart","View release"] : ["View release"];
+        const choice=await vscode.window.showInformationMessage("crackedcode "+release.version+" is available.",...choices);
+        if(choice==="View release") await vscode.env.openExternal(vscode.Uri.parse(release.releasePage));
+        if(choice==="Install and restart") {
+          if((await request("/api/bootstrap")).offline) return;
+          const helper=path.join(sourceTools,"source-update.mjs");
+          try {
+            await vscode.window.withProgress({location:vscode.ProgressLocation.Notification,title:"Building crackedcode "+release.version+" from source"},async()=>{
+              const {spawn}=require("node:child_process");
+              const proc=spawn(installed.node,[helper,"--install",release.version,release.commit],{cwd:paths.installRoot(),stdio:["ignore","pipe","pipe"],windowsHide:true});
+              for(const stream of [proc.stdout,proc.stderr]) stream.on("data",data=>output.append(data.toString()));
+              await new Promise((resolve,reject)=>{proc.once("error",reject);proc.once("exit",code=>code===0?resolve():reject(Error("Source build failed. See the crackedcode Agent output.")));});
+            });
+            const busy=agent.currentRun;
+            if(busy){await vscode.window.showInformationMessage("Update installed. Restart crackedcode after the active task finishes.");return;}
+            const pid=Number(process.env.VSCODE_PID || process.ppid);
+            const child=require("node:child_process").spawn(installed.node,[helper,"--restart",String(pid)],{cwd:paths.installRoot(),detached:true,stdio:"ignore"});
+            await new Promise((resolve,reject)=>child.once("spawn",resolve).once("error",reject));
+            child.unref();
+            await vscode.commands.executeCommand("workbench.action.quit");
+          } catch(e) {output.appendLine(e.message);await vscode.window.showErrorMessage(e.message);}
+        }
       } else {
         const messages = {
           current: "You’re using the latest published crackedcode version.",
           offline: "Update checks are unavailable in Offline mode.",
           unsupported:
-            "Published app updates currently support Apple silicon macOS only.",
+            "This system has no supported desktop source target.",
           unavailable: "Could not check for updates. Try again later.",
         };
         await vscode.window.showInformationMessage(messages[status]);
@@ -807,6 +821,10 @@ async function activate(ctx) {
         output.appendLine("Could not open agent: " + e.message);
       }
     }, 400);
+  }
+  void seedAppSettings().catch(e=>output.appendLine(e.message));
+  if(process.env.CRACKEDCODE_ISOLATED==="1" && /^[a-f0-9-]{36}$/.test(process.env.CRACKEDCODE_SOURCE_PROBE || "")){
+    setImmediate(()=>require("./source-probe.cjs").verify(context,vscode,models).catch(e=>output.appendLine(e.message)));
   }
 }
 async function deactivate() {

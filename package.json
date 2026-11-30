@@ -1,6 +1,6 @@
 {
   "name": "crackedcode",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "private": true,
   "type": "module",
   "description": "A local coding workspace",
@@ -20,7 +20,9 @@
     "qualify:install": "node scripts/qualify-install.mjs",
     "distribution:package": "node scripts/package-distribution.mjs",
     "release:version": "node scripts/version-release.mjs",
-    "pretest": "node --input-type=module -e \"import fs from 'node:fs'; fs.mkdirSync('.tmp', {recursive:true})\""
+    "pretest": "node --input-type=module -e \"import fs from 'node:fs'; fs.mkdirSync('.tmp', {recursive:true})\"",
+    "desktop:install": "node scripts/source-install.mjs",
+    "desktop": "node scripts/source-install.mjs --start"
   },
   "dependencies": {
     "ignore": "7.0.5",

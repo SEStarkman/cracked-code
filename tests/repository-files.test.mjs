@@ -60,6 +60,7 @@ test("authorized files-only transfer verifies Git and LFS bytes on unsupported h
   });
   t.mock.module("../server/hardware.mjs", {
     namedExports: {
+      supportsCodingRuntime: () => assert.fail("files-only invoked platform gate"),
       assessHardware: () => assert.fail("files-only invoked RAM gate"),
       hardwareInfo: () => ({}),
       diskInfo: async () => ({ availableBytes: 1024 ** 4 }),
