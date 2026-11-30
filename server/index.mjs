@@ -1,4 +1,6 @@
 import {findTask,inspectTask,rollbackTask} from "./tasks.mjs";
+import { networkMode, setNetworkMode } from "./network.mjs";
+import { tor } from "./tor.mjs";
 import {projectContext} from "./project.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { setupRepository } from "./model-setup.mjs";
@@ -236,6 +238,7 @@ export function createServer() {
         if (route === "/api/bootstrap" && method === "GET") {
           json(res, 200, {
             ...publicState(),
+            tor: tor.status(),
             clientToken,
             run: currentRun
               ? { id: currentRun.id, sessionId: currentRun.sessionId }
@@ -355,9 +358,20 @@ export function createServer() {
             throw new Error(
               "Stop the current response before changing network mode",
             );
-          if (typeof b.offline === "boolean") {
-            state.offline = b.offline;
-            if (b.offline) {
+          const mode =
+            typeof b.network === "string"
+              ? b.network
+              : typeof b.offline === "boolean"
+                ? b.offline
+                  ? "offline"
+                  : networkMode() === "offline"
+                    ? state.lastNetwork || "direct"
+                    : networkMode()
+                : null;
+          if (mode) {
+            if (networkMode() !== "offline") state.lastNetwork = networkMode();
+            setNetworkMode(mode);
+            if (mode === "offline") {
               cancelDownloads();
               libraryPauseAll();
               pauseAllMediaModels();
@@ -365,8 +379,13 @@ export function createServer() {
               for (const id of ["klein", "wan"]) nativeMediaPause(id);
             }
           }
+          if (typeof b.approveWeb === "boolean") state.approveWeb = b.approveWeb;
           persist();
-          json(res, 200, publicState());
+          json(res, 200, { ...publicState(), tor: tor.status() });
+          return;
+        }
+        if (route === "/api/network" && method === "GET") {
+          json(res, 200, { network: networkMode(), tor: tor.status() });
           return;
         }
         if (route === "/api/workspace" && method === "POST") {

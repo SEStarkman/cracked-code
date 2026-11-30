@@ -18,9 +18,14 @@ state ||= {
   version: 1,
   workspace: process.env.CRACKEDCODE_WORKSPACE || process.cwd(),
   offline: false,
+  network: "private",
   selectedModel: null,
   sessions: [],
 };
+// Profiles saved before Private mode keep their previous behavior.
+if (!["offline", "private", "direct"].includes(state.network))
+  state.network = state.offline ? "offline" : "direct";
+state.offline = state.network === "offline";
 for (const session of state.sessions) {
   for(const task of session.tasks||[]){if(task.status==="running")task.status="interrupted";for(const check of task.checks||[])if(["running","pending"].includes(check.status))check.status="interrupted";if(task.rollback?.status==="restoring"){task.rollback.status="interrupted";task.status="rollback-interrupted";task.verification="unverified";}}
   for (const event of session.events || []) {
@@ -59,6 +64,8 @@ export function publicState() {
   return {
     workspace: state.workspace,
     offline: state.offline,
+    network: state.network,
+    approveWeb: !!state.approveWeb,
     selectedModel: state.selectedModel,
     sessions: state.sessions.map(({ messages, ...s }) => ({
       ...s,

@@ -695,6 +695,7 @@ async function activate(ctx) {
   backend.mediaModels = await load("media-models.mjs");
   backend.modelLibrary = await load("model-library.mjs");
   backend.hub = await load("hub-access.mjs");
+  backend.tor = await load("tor.mjs");
   const syncHubAccount = async () => backend.hub.setHubToken(await context.secrets.get("huggingFaceReadToken"));
   if (context.globalState.get("hubAccountConnected")) await syncHubAccount().catch(()=>backend.hub.setHubToken(""));
   context.subscriptions.push(context.secrets.onDidChange(e => {
@@ -922,6 +923,7 @@ async function deactivate() {
   models?.cancelDownloads();
   backend?.modelLibrary?.libraryPauseAll();
   await models?.stopModel();
+  backend?.tor?.tor.stop();
   server?.closeAllConnections();
   server?.close();
 }

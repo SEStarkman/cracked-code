@@ -5,6 +5,8 @@ import { documentContent } from "./document-content.mjs";
 import { relevantSearchResults } from "./search-results.mjs";
 import path from "node:path";
 import dns from "node:dns/promises";
+import net from "node:net";
+import { networkMode, privatePorts, webFetch } from "./network.mjs";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { browserPath, assetStatus } from "./assets.mjs";
@@ -24,29 +26,37 @@ export const proposals = new Map(
       .map((e) => [e.proposal.id, e.proposal]),
   ),
 );
+const PRIVATE_ADDRESS =
+  /^(127\.|10\.|192\.168\.|169\.254\.|0\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|172\.(1[6-9]|2\d|3[01])\.|::|f[cd]|fe[89ab])/i;
 export async function safeURL(value, { local = false } = {}) {
   const u = new URL(value);
   if (!["http:", "https:"].includes(u.protocol) || u.username || u.password)
     throw new Error("Only public HTTP(S) URLs are supported");
-  const h = u.hostname.replace(/^\[|\]$/g, "");
+  const h = u.hostname.replace(/^\[|\]$/g, "").replace(/\.$/, "").toLowerCase();
   const isLocal = ["localhost", "127.0.0.1", "::1"].includes(h);
   if (isLocal) {
     if (!local) throw new Error("Local network URL is not allowed here");
     return u;
   }
+  if (/\.(localhost|local|internal|home\.arpa)$/.test(h) || !h.includes("."))
+    throw new Error("Private network addresses are not allowed");
+  if (networkMode() === "private") {
+    // Names resolve at the Tor exit; resolving here would leak them.
+    if (net.isIP(h) && PRIVATE_ADDRESS.test(h))
+      throw new Error("Private network addresses are not allowed");
+    return u;
+  }
+  if (h.endsWith(".onion"))
+    throw new Error("Onion addresses need Private network mode");
   const addresses = await dns.lookup(h, { all: true });
   if (
     !addresses.length ||
-    addresses.some(({ address }) =>
-      /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|::|f[cd]|fe[89ab])/i.test(
-        address,
-      ),
-    )
+    addresses.some(({ address }) => PRIVATE_ADDRESS.test(address))
   )
     throw new Error("Private network addresses are not allowed");
   return u;
 }
-export async function fetchDocument(url) {
+export async function fetchDocument(url, { isolation, signal } = {}) {
   const cache = path.join(
     dataDir,
     "docs",
@@ -62,10 +72,9 @@ export async function fetchDocument(url) {
   let u = await safeURL(url);
   let r;
   for (let n = 0; n < 5; n++) {
-    r = await fetch(u, {
-      redirect: "manual",
-      headers: { "User-Agent": "crackedcode/0.1 (documentation reader)" },
-      signal: AbortSignal.timeout(20000),
+    r = await webFetch(u.href, {
+      isolation,
+      signal: timeoutSignal(signal, 45000),
     });
     if (r.status >= 300 && r.status < 400) {
       u = await safeURL(new URL(r.headers.get("location"), u).href);
@@ -95,43 +104,89 @@ export async function fetchDocument(url) {
   await fs.writeFile(cache, JSON.stringify(result));
   return result;
 }
-export async function searchWeb(query) {
+const timeoutSignal = (signal, ms) =>
+  signal ? AbortSignal.any([signal, AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms);
+// DuckDuckGo's onion service; the clearnet HTML endpoint is the Tor-only fallback.
+const duckDuckGoOnionHost =
+  "duckduckgogg42xjoc72x3sjasowoarfbgcmvfimaftt6twagswzczad.onion";
+export const duckDuckGoPrivateEndpoints = [
+  `https://html.${duckDuckGoOnionHost}/html/`,
+  `https://${duckDuckGoOnionHost}/html/`,
+  "https://html.duckduckgo.com/html/",
+];
+function duckDuckGoResults(html) {
+  const { document } = parseHTML(html);
+  return Array.from(document.querySelectorAll(".result"))
+    .slice(0, 6)
+    .map((e) => {
+      const a = e.querySelector(".result__a");
+      if (!a) return null;
+      let url = a.getAttribute("href");
+      try {
+        const u = new URL(url, "https://duckduckgo.com");
+        url = u.searchParams.get("uddg") || u.href;
+      } catch {}
+      return {
+        title: a.textContent,
+        url,
+        snippet: e.querySelector(".result__snippet")?.textContent,
+      };
+    })
+    .filter(Boolean);
+}
+const noResults = () =>
+  new Error(
+    "Web search providers are unavailable or returned no query-relevant results. Read a known official documentation URL directly; do not treat generic landing pages as evidence or keep repeating query variants.",
+  );
+export async function searchWeb(query, { isolation, signal } = {}) {
   if (state.offline) throw new Error("Web search is disabled in offline mode");
   if (typeof query !== "string" || !query.trim() || query.length > 1000)
     throw new Error("Enter a search query under 1,000 characters");
+  if (networkMode() === "private") {
+    // DuckDuckGo only, over Tor only. Errors surface; nothing goes direct.
+    let failure;
+    for (const endpoint of duckDuckGoPrivateEndpoints) {
+      try {
+        const r = await webFetch(endpoint + "?q=" + encodeURIComponent(query), {
+          isolation,
+          signal: timeoutSignal(signal, 60000),
+        });
+        if (!r.ok) throw new Error("Search is unavailable: " + r.status);
+        const relevant = relevantSearchResults(
+          query,
+          duckDuckGoResults(await r.text()),
+        );
+        if (relevant.length) return relevant;
+        failure = noResults();
+      } catch (e) {
+        if (signal?.aborted) throw e;
+        if (/Private web|Tor is not installed|Tor stopped|Tor did not start/.test(e.message))
+          throw e;
+        failure = e;
+      }
+    }
+    throw failure?.message?.startsWith("Web search providers")
+      ? failure
+      : new Error("Private search failed: " + failure.message);
+  }
   try {
-    const r = await fetch(
+    const r = await webFetch(
       "https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query),
-      { signal: AbortSignal.timeout(20000) },
+      { signal: timeoutSignal(signal, 20000) },
     );
     if (!r.ok) throw new Error("Search is unavailable: " + r.status);
-    const { document } = parseHTML(await r.text());
-    const results = Array.from(document.querySelectorAll(".result"))
-      .slice(0, 6)
-      .map((e) => {
-        const a = e.querySelector(".result__a");
-        if (!a) return null;
-        let url = a.getAttribute("href");
-        try {
-          const u = new URL(url, "https://duckduckgo.com");
-          url = u.searchParams.get("uddg") || u.href;
-        } catch {}
-        return {
-          title: a.textContent,
-          url,
-          snippet: e.querySelector(".result__snippet")?.textContent,
-        };
-      })
-      .filter(Boolean);
-    const relevant = relevantSearchResults(query, results);
+    const relevant = relevantSearchResults(
+      query,
+      duckDuckGoResults(await r.text()),
+    );
     if (relevant.length) return relevant;
   } catch {
     /* Try the independent public search endpoint below. */
   }
   try {
-    const r = await fetch(
+    const r = await webFetch(
       "https://www.bing.com/search?format=rss&q=" + encodeURIComponent(query),
-      { signal: AbortSignal.timeout(20000) },
+      { signal: timeoutSignal(signal, 20000) },
     );
     if (!r.ok) throw new Error("Search unavailable");
     const document = new DOMParser().parseFromString(
@@ -151,28 +206,62 @@ export async function searchWeb(query) {
   } catch {
     /* Report honest coverage instead of returning fabricated results. */
   }
-  throw new Error(
-    "Web search providers are unavailable or returned no query-relevant results. Read a known official documentation URL directly; do not treat generic landing pages as evidence or keep repeating query variants.",
-  );
+  throw noResults();
 }
-export async function browsePage(url, emit) {
+// A plain desktop Chrome identity: no HeadlessChrome token, automation flag,
+// local time zone or window size that differs from run to run.
+export const browserIdentity = (major) => ({
+  userAgent: `Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/${major}.0.0.0 Safari/537.36`,
+  viewport: { width: 1440, height: 900 },
+  screen: { width: 1440, height: 900 },
+  deviceScaleFactor: 1,
+  locale: "en-US",
+  timezoneId: "UTC",
+  extraHTTPHeaders: { "Accept-Language": "en-US,en;q=0.9" },
+});
+export function browserLaunchOptions({ proxyPort } = {}) {
+  const args = [
+    "--disable-blink-features=AutomationControlled",
+    "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--webrtc-ip-handling-policy=disable_non_proxied_udp",
+    "--lang=en-US",
+  ];
+  if (proxyPort)
+    // Nothing resolves on this device; the proxy receives host names.
+    args.push(
+      '--host-resolver-rules=MAP * ~NOTFOUND , EXCLUDE 127.0.0.1',
+      "--disable-quic",
+    );
+  return {
+    headless: true,
+    executablePath: browserPath,
+    args,
+    ...(proxyPort
+      ? { proxy: { server: "socks5://127.0.0.1:" + proxyPort } }
+      : {}),
+  };
+}
+export async function browsePage(url, emit, { signal } = {}) {
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(
     new URL(url).hostname,
   );
   await safeURL(url, { local });
   if (state.offline && !local)
     throw new Error("External browsing is disabled in offline mode");
+  // Local pages never touch the network; everything else in Private mode goes
+  // through Tor or fails.
+  const privateWeb = networkMode() === "private";
+  const proxyPort =
+    privateWeb && !local ? (await privatePorts({ signal })).browser : null;
+  const localOnly = state.offline || (privateWeb && local);
   const { chromium } = await import("playwright");
   let browser;
   try {
     if (!(await assetStatus()).browser)
       throw new Error("Bundled browser is missing. Reinstall crackedcode.");
-    browser = await chromium.launch({
-      headless: true,
-      executablePath: browserPath,
-    });
+    browser = await chromium.launch(browserLaunchOptions({ proxyPort }));
     const context = await browser.newContext({
-      viewport: { width: 1280, height: 800 },
+      ...browserIdentity(browser.version().split(".")[0]),
       serviceWorkers: "block",
     });
     await context.route("**/*", async (route) => {
@@ -182,11 +271,12 @@ export async function browsePage(url, emit) {
           await route.continue();
           return;
         }
-        if (
-          state.offline &&
-          !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)
-        )
-          throw new Error("Offline");
+        const isLocal = ["localhost", "127.0.0.1", "[::1]"].includes(
+          u.hostname,
+        );
+        if (localOnly && !isLocal) throw new Error("Offline");
+        // A proxied page must not reach this device's own services.
+        if (proxyPort && isLocal) throw new Error("Local");
         await safeURL(u.href, { local });
         await route.continue();
       } catch {
@@ -565,11 +655,34 @@ export async function executeTool(name, args, run, emit) {
     case "search_files":
       return await searchFiles(root, args.query);
     case "read_document":
-      return await fetchDocument(args.url);
     case "search_web":
-      return await searchWeb(args.query);
-    case "browse_page":
-      return await browsePage(args.url, emit);
+    case "browse_page": {
+      const request = name === "search_web" ? args.query : args.url;
+      if (typeof request !== "string" || !request.trim())
+        throw new Error(name === "search_web" ? "Enter a search query" : "Enter a URL");
+      const external =
+        name !== "browse_page" ||
+        !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?(\/|$)/i.test(request);
+      if (state.approveWeb && external && !state.offline) {
+        const approvalId = crypto.randomUUID();
+        emit({
+          type: "approval",
+          id: approvalId,
+          web: name === "search_web" ? "search" : "page",
+          network: networkMode(),
+          command: request,
+        });
+        if (!(await run.approve(approvalId)))
+          return {
+            status:
+              "User declined this web request. Do not retry it or a variant without a new instruction.",
+          };
+      }
+      const options = { isolation: run.id, signal: run.abort?.signal };
+      if (name === "read_document") return await fetchDocument(args.url, options);
+      if (name === "search_web") return await searchWeb(args.query, options);
+      return await browsePage(args.url, emit, options);
+    }
     case "propose_file": {
       const baseline = await proposalBaseline(root, args.path);
       return await proposeReviewed(

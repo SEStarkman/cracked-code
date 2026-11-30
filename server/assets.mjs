@@ -25,5 +25,8 @@ export async function assetStatus() {
     runtime: await present(runtimePath),
     browser: await present(browserPath),
     diffusion: await present(path.join(assetsRoot, "diffusion/sd-cli")),
+    tor: await present(
+      path.join(assetsRoot, "tor/tor", process.platform === "win32" ? "tor.exe" : "tor"),
+    ),
   };
 }

@@ -36,6 +36,7 @@ import {
   Cpu,
   Globe,
   WifiOff,
+  ShieldCheck,
   RefreshCw,
   LoaderCircle,
   Square,
@@ -253,6 +254,134 @@ function Tree({
 function ModelName({ model }: { model?: Model }) {
   return (
     <span className="model-name">{model ? model.name : "Select model"}</span>
+  );
+}
+type NetworkMode = "offline" | "private" | "direct";
+type TorStatus = { state: string; progress: number; error?: string };
+const networkOptions: {
+  mode: NetworkMode;
+  label: string;
+  detail: string;
+  icon: typeof Globe;
+}[] = [
+  { mode: "offline", label: "Offline", detail: "No network", icon: WifiOff },
+  {
+    mode: "private",
+    label: "Private",
+    detail: "Agent web over Tor",
+    icon: ShieldCheck,
+  },
+  {
+    mode: "direct",
+    label: "Direct",
+    detail: "Agent web from this device",
+    icon: Globe,
+  },
+];
+function torLabel(tor?: TorStatus) {
+  if (!tor || tor.state === "off") return "";
+  if (tor.state === "ready") return "Tor connected";
+  if (tor.state === "starting") return `Tor connecting ${tor.progress}%`;
+  return tor.error || "Tor failed";
+}
+function NetworkControl({
+  boot,
+  open,
+  setOpen,
+  disabled,
+  onChange,
+  onStatus,
+}: {
+  boot: any;
+  open: boolean;
+  setOpen: (v: boolean | ((v: boolean) => boolean)) => void;
+  disabled: boolean;
+  onChange: (v: { network?: NetworkMode; approveWeb?: boolean }) => void;
+  onStatus: (tor: TorStatus) => void;
+}) {
+  const mode: NetworkMode =
+    boot?.network || (boot?.offline ? "offline" : "direct");
+  const current =
+    networkOptions.find((o) => o.mode === mode) || networkOptions[2];
+  const Icon = current.icon;
+  const tor: TorStatus | undefined = boot?.tor;
+  const polling = mode === "private" && (open || tor?.state === "starting");
+  useEffect(() => {
+    if (!polling) return;
+    let stopped = false;
+    const tick = async () => {
+      try {
+        const v = await api<{ tor: TorStatus }>("/network");
+        if (!stopped) onStatus(v.tor);
+      } catch {}
+    };
+    void tick();
+    const timer = setInterval(tick, 1500);
+    return () => {
+      stopped = true;
+      clearInterval(timer);
+    };
+  }, [polling]);
+  return (
+    <div className="popover-anchor network-anchor">
+      <button
+        className={"network-button " + mode}
+        type="button"
+        title={"Network: " + current.label}
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        disabled={disabled}
+      >
+        {mode === "private" && tor?.state === "starting" ? (
+          <LoaderCircle size={13} className="spin" />
+        ) : (
+          <Icon size={13} />
+        )}
+        <span>{current.label}</span>
+      </button>
+      {open && (
+        <div className="network-menu" role="menu">
+          {networkOptions.map((o) => (
+            <button
+              key={o.mode}
+              type="button"
+              role="menuitemradio"
+              aria-checked={o.mode === mode}
+              onClick={() => {
+                onChange({ network: o.mode });
+                setOpen(false);
+              }}
+            >
+              <o.icon size={14} />
+              <span>
+                <strong>{o.label}</strong>
+                <small>{o.detail}</small>
+              </span>
+              {o.mode === mode && <Check size={13} />}
+            </button>
+          ))}
+          <label className="network-approve">
+            <input
+              type="checkbox"
+              checked={!!boot?.approveWeb}
+              onChange={(e) => onChange({ approveWeb: e.target.checked })}
+            />
+            Approve each web request
+          </label>
+          {mode !== "offline" && (
+            <div className="network-note">
+              {mode === "private" && torLabel(tor) && (
+                <span className={"tor-status " + (tor?.state || "off")}>
+                  {torLabel(tor)}
+                </span>
+              )}
+              <span>Model downloads and update checks connect directly.</span>
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   );
 }
 function ModelLibrary({
@@ -739,6 +868,7 @@ function CodingWorkspace() {
   const [library, setLibrary] = useState(false),
     [picker, setPicker] = useState(false),
     [modePicker, setModePicker] = useState(false),
+    [networkMenu, setNetworkMenu] = useState(false),
     [modelFilter, setModelFilter] = useState(""),
     [chatFilter, setChatFilter] = useState(""),
     [searchOpen, setSearchOpen] = useState(false),
@@ -857,6 +987,7 @@ function CodingWorkspace() {
         setLibrary(false);
         setPicker(false);
         setModePicker(false);
+        setNetworkMenu(false);
         setQuickOpen(false);
         setFolderDialog(false);
       }
@@ -1291,9 +1422,12 @@ function CodingWorkspace() {
       setPreviewBusy(false);
     }
   }
-  async function toggleOffline() {
+  async function setNetwork(settings: {
+    network?: NetworkMode;
+    approveWeb?: boolean;
+  }) {
     try {
-      const b = await post("/settings", { offline: !boot?.offline });
+      const b = await post("/settings", settings);
       setBoot((v: any) => ({ ...v, ...b }));
     } catch (e) {
       setError((e as Error).message);
@@ -1713,7 +1847,19 @@ function CodingWorkspace() {
           {pendingApproval && (
             <div className="approval-card">
               <div>
-                <Terminal size={14} />
+                {pendingApproval.web ? (
+                  <Globe size={14} />
+                ) : (
+                  <Terminal size={14} />
+                )}
+                {pendingApproval.web && (
+                  <span className="approval-kind">
+                    {pendingApproval.web === "search" ? "Search" : "Open"}
+                    {pendingApproval.network === "private"
+                      ? " over Tor"
+                      : " directly"}
+                  </span>
+                )}
                 <code>{pendingApproval.command}</code>
               </div>
               <div className="approval-actions">
@@ -1724,8 +1870,17 @@ function CodingWorkspace() {
                   Decline
                 </button>
                 <button className="primary small" onClick={() => approve(true)}>
-                  <Play size={12} />
-                  Run once
+                  {pendingApproval.web ? (
+                    <>
+                      <ArrowUpRight size={12} />
+                      Send
+                    </>
+                  ) : (
+                    <>
+                      <Play size={12} />
+                      Run once
+                    </>
+                  )}
                 </button>
               </div>
             </div>
@@ -1882,22 +2037,14 @@ function CodingWorkspace() {
                 </div>
               </div>
               <div className="composer-right">
-                <button
-                  className={
-                    "network-button " + (boot?.offline ? "offline" : "")
-                  }
-                  type="button"
-                  title={
-                    boot?.offline
-                      ? "Enable web tools"
-                      : "Switch to offline mode"
-                  }
-                  onClick={toggleOffline}
+                <NetworkControl
+                  boot={boot}
+                  open={networkMenu}
+                  setOpen={setNetworkMenu}
                   disabled={busy}
-                >
-                  {boot?.offline ? <WifiOff size={13} /> : <Globe size={13} />}
-                  <span>{boot?.offline ? "Offline" : "Web"}</span>
-                </button>
+                  onChange={setNetwork}
+                  onStatus={(tor) => setBoot((v: any) => ({ ...v, tor }))}
+                />
                 {busy ? (
                   <button
                     type="button"

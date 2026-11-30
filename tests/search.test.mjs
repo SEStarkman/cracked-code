@@ -4,6 +4,8 @@ import path from "node:path";
 process.env.CRACKEDCODE_DATA_DIR = path.resolve(".tmp/search-test-state");
 const { searchWeb } = await import("../server/tools.mjs");
 const { state } = await import("../server/state.mjs");
+// These cover Direct mode; Private mode is in private-web.test.mjs.
+state.network = "direct";
 test("blocked HTML search falls back to RSS; offline mode never contacts providers", async () => {
   const original = globalThis.fetch;
   const previous = state.offline;
@@ -27,11 +29,13 @@ test("blocked HTML search falls back to RSS; offline mode never contacts provide
     ]);
     assert.equal(calls.length, 2);
     state.offline = true;
+    state.network = "offline";
     await assert.rejects(searchWeb("test"), /offline/);
     assert.equal(calls.length, 2);
   } finally {
     globalThis.fetch = original;
     state.offline = previous;
+    state.network = "direct";
   }
 });
 

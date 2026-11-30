@@ -4,7 +4,7 @@ import { createReadStream, createWriteStream } from "node:fs";
 import { createHash } from "node:crypto";
 import { pipeline } from "node:stream/promises";
 import { execFileSync } from "node:child_process";
-import { prepareAssets } from "./prepare-assets.mjs";
+import { prepareAssets, unpackTor } from "./prepare-assets.mjs";
 
 export async function installSourceAssets(dest, config, work) {
   if (process.platform === "darwin" && process.arch === "arm64")
@@ -46,8 +46,28 @@ export async function installSourceAssets(dest, config, work) {
     recursive: true,
     verbatimSymlinks: true,
   });
+  const provenance = { runtime: { url, sha256: expected } };
+  const bundle = config.tor?.bundles?.[process.platform + "-" + process.arch];
+  if (bundle) {
+    const [target, sha256] = bundle;
+    const torName = `tor-expert-bundle-${target}-${config.tor.version}.tar.gz`;
+    const torURL = `https://dist.torproject.org/torbrowser/${config.tor.version}/${torName}`;
+    await verifiedDownload(torURL, path.join(work, torName), sha256);
+    await fs.mkdir(path.join(dest, "tor"), { recursive: true });
+    await unpackTor(path.join(work, torName), path.join(dest, "tor"));
+    provenance.tor = { url: torURL, sha256 };
+  }
   await fs.writeFile(
     path.join(dest, "provenance.json"),
-    JSON.stringify({ runtime: { url, sha256: expected } }),
+    JSON.stringify(provenance),
   );
+}
+
+async function verifiedDownload(url, file, expected) {
+  const response = await fetch(url, { signal: AbortSignal.timeout(300000) });
+  if (!response.ok) throw Error("Download failed: HTTP " + response.status);
+  await pipeline(response.body, createWriteStream(file, { flags: "wx" }));
+  const digest = createHash("sha256");
+  for await (const chunk of createReadStream(file)) digest.update(chunk);
+  if (digest.digest("hex") !== expected) throw Error("Incorrect Tor checksum");
 }

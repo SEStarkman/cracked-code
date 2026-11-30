@@ -103,6 +103,8 @@ export type Activity = {
   proposal?: Proposal;
   id?: string;
   command?: string;
+  web?: "search" | "page";
+  network?: "offline" | "private" | "direct";
   url?: string;
   title?: string;
   image?: string;

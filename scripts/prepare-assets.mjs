@@ -42,6 +42,8 @@ export async function prepareAssets(destination) {
         )
           await fs.rm(p);
       }
+    } else if (name === "tor") {
+      await unpackTor(archive, output);
     } else {
       execFileSync("ditto", ["-x", "-k", archive, output]);
       if (name === "diffusion") {
@@ -58,4 +60,22 @@ export async function prepareAssets(destination) {
     "workbench/assets.json",
     path.join(destination, "provenance.json"),
   );
+}
+
+// Keep tor, its libraries, GeoIP data and licenses; pluggable transports are unused.
+export async function unpackTor(archive, output) {
+  execFileSync("tar", ["-xzf", archive, "-C", output]);
+  await fs.rm(path.join(output, "tor", "pluggable_transports"), {
+    recursive: true,
+    force: true,
+  });
+  const executable = process.platform === "win32" ? "tor.exe" : "tor";
+  for (const required of [
+    ["tor", executable],
+    ["data", "geoip"],
+    ["data", "geoip6"],
+  ])
+    await fs.access(path.join(output, ...required)).catch(() => {
+      throw new Error("Tor bundle is missing " + required.join("/"));
+    });
 }

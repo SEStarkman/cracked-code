@@ -13,6 +13,7 @@ Include the affected version, platform/model format, minimal reproduction and th
 - External pages and model metadata are untrusted data. Discovery never installs arbitrary code from a model repository.
 - Runtimes and supported model packs use pinned checksums. Supported setup repairs only the app-managed environment.
 - Agent browsing uses an isolated profile. Online searches, page reads and downloads contact external services; offline mode blocks those external operations.
+- In Private mode, agent web tools connect only through the bundled, checksum-pinned Tor client with remote DNS, and fail closed when it is not connected. Tor hides the IP address, not the content of a query or URL. Model downloads and update checks stay direct.
 - Chats, reference photos, learned character data and generated outputs are local user data and must never be committed or included in releases.
 
 A clean secret scan is not a guarantee that software has no vulnerabilities. Report suspected leaks privately. Rotate an exposed credential before attempting Git-history cleanup; deleting a file in a later commit does not remove its earlier versions.

@@ -18,5 +18,11 @@
     "sha256": "50f4fe2d0b28e9c3a1155cdab859042c3355e543792b07da760c6aba56d18380",
     "filename": "sd-master-e637c7b-bin-Darwin-macOS-26.7.2-arm64.zip",
     "minimumMacOS": "26.0"
+  },
+  "tor": {
+    "version": "16.0.3",
+    "url": "https://dist.torproject.org/torbrowser/16.0.3/tor-expert-bundle-macos-aarch64-16.0.3.tar.gz",
+    "sha256": "0afc78ae11288edd5e5cbb6f3ca45ede0505f275aabd95ccccd620630ee59e28",
+    "filename": "tor-expert-bundle-macos-aarch64-16.0.3.tar.gz"
   }
 }

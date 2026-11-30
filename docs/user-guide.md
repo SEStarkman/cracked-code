@@ -63,7 +63,26 @@ Media tools currently require Apple silicon and macOS 26+. Resource needs vary s
 
 Models do not browse or run tools on their own. The app supplies mediated search, document reads and browser inspection, then passes the resulting content or supported vision inputs to the model. External pages are data, not authority to change tool permissions.
 
-The agent browser uses an isolated profile rather than your signed-in browser. Online tools contact external services; downloads contact their public hosts. Offline mode blocks external tools/downloads while allowing cached documentation and localhost previews. Inference can run offline after setup. No crackedcode chat cloud sync is provided.
+The agent browser uses an isolated profile rather than your signed-in browser. Inference can run offline after setup. No crackedcode chat cloud sync is provided.
+
+The network control next to **Send** has three modes:
+
+- **Offline** blocks external tools, downloads and update checks. Cached documentation and localhost previews still work.
+- **Private** (the default for new profiles) sends every agent search, page read and browser page through a bundled Tor client. Tor starts when needed. Search uses DuckDuckGo's onion service, falling back to DuckDuckGo over Tor; there is no other provider. Host names are resolved by the Tor exit, never on your device. If Tor is not connected, web tools return an error; they never fall back to a direct connection.
+- **Direct** connects from your device. Search tries DuckDuckGo, then Bing.
+
+Model discovery and downloads (Hugging Face) and the daily update check (GitHub) connect directly in Private and Direct modes. Updating clones the source repository from GitHub directly as well. Use Offline when nothing should leave the device.
+
+**Approve each web request** shows every search query and URL before it is sent, in any mode.
+
+What Private mode does and does not hide:
+
+- It hides your IP address from search engines and sites, and from your network provider which sites the agent visits. Each agent run uses its own Tor circuit; the browser uses a separate circuit per site.
+- Requests use Tor Browser's User-Agent; the agent browser presents as ordinary desktop Chrome with a fixed window size, `en-US` and UTC.
+- It does not hide what a query or URL says. A query that names your project, company, file paths or an unusual error can identify you on its own, through Tor or not. The agent is told to keep queries generic, but a model can ignore that: turn on **Approve each web request** to check each one.
+- A site can still fingerprint the headless browser more precisely than Tor Browser. Logging in to a site through the agent identifies you to that site.
+- Tor exit relays can see and modify plain HTTP traffic. HTTPS and onion addresses protect content in transit.
+- DuckDuckGo and sites may block Tor exits or show challenges; then search reports an error instead of results.
 
 ## Storage and recovery
 

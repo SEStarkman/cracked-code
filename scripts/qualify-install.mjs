@@ -243,7 +243,10 @@ try {
   report.checks.emptyLibrary = true;
   const setup = (await rpc("/models/catalog")).data;
   assert.ok(
-    setup.assets.runtime && setup.assets.browser && setup.assets.diffusion,
+    setup.assets.runtime &&
+      setup.assets.browser &&
+      setup.assets.diffusion &&
+      setup.assets.tor,
   );
   report.checks.bundledAssets = true;
   const primary = await publicModel(
@@ -391,7 +394,8 @@ try {
   assert.equal(compactReply.role, "assistant");
   assert.match(compactReply.content, /compact ready/i);
   report.checks.compactModelAndSwitch = true;
-  await frame.getByTitle("Switch to offline mode", { exact: true }).click();
+  await frame.locator(".network-button").click();
+  await frame.getByRole("menuitemradio", { name: /Offline/ }).click();
   const external = await rpc("/preview", { url: "https://example.com" });
   assert.equal(external.status, 400);
   assert.match(external.data.error, /External browsing is disabled/);

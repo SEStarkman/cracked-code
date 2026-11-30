@@ -789,6 +789,72 @@ html[data-desktop] .window-controls {
 .network-button.offline {
   color: #b9b3a2;
 }
+.network-button.private {
+  color: #a9c2a4;
+}
+.network-menu {
+  position: absolute;
+  bottom: 34px;
+  right: 0;
+  z-index: 30;
+  width: 250px;
+  max-width: calc(100vw - 24px);
+  padding: 4px;
+  background: #252525;
+  border: 1px solid #454545;
+  border-radius: 9px;
+  box-shadow: 0 10px 40px #0007;
+}
+.network-menu > button {
+  width: 100%;
+  justify-content: flex-start;
+  gap: 9px;
+  padding: 8px 9px;
+  font-size: 11px;
+  text-align: left;
+}
+.network-menu > button > span {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.network-menu > button small {
+  color: #8a8a8a;
+  font-size: 10px;
+}
+.network-menu > button svg:last-child:not(:first-child) {
+  margin-left: auto;
+}
+.network-approve {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 4px;
+  padding: 9px;
+  border-top: 1px solid #373737;
+  font-size: 11px;
+  color: #c8c8c8;
+  cursor: pointer;
+}
+.network-note {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 0 9px 8px;
+  font-size: 10px;
+  color: #8a8a8a;
+}
+.tor-status.ready {
+  color: #a9c2a4;
+}
+.tor-status.failed {
+  color: #d98c7c;
+}
+.approval-kind {
+  flex: none;
+  font-size: 11px;
+  color: #c8c8c8;
+}
 .send-button {
   width: 27px;
   height: 27px;
