@@ -1,4 +1,4 @@
-// Release notifications only: never download or execute a remote payload.
+// Parse the stable source identity before offering a user-initiated build.
 export const releaseFeed =
   "https://api.github.com/repos/SEStarkman/cracked-code/releases/latest";
 export const repository = "https://github.com/SEStarkman/cracked-code";
@@ -26,25 +26,11 @@ export function qualifiedRelease(value) {
   const version = tag.slice(1);
   parts(version);
   const releasePage = repository + "/releases/tag/" + tag;
-  const name = "crackedcode-macos-arm64.zip";
-  const artifact = repository + "/releases/download/" + tag + "/" + name;
-  if (
-    value.draft !== false ||
-    value.prerelease !== false ||
-    value.html_url !== releasePage ||
-    !Array.isArray(value.assets)
-  )
+  if (value.draft !== false || value.prerelease !== false || value.html_url !== releasePage)
     throw Error("Invalid public stable release");
-  const asset = value.assets.find((entry) => entry?.name === name);
-  if (
-    asset?.state !== "uploaded" ||
-    asset.browser_download_url !== artifact ||
-    !Number.isSafeInteger(asset.size) ||
-    asset.size <= 0 ||
-    !/^sha256:[a-f0-9]{64}$/.test(asset.digest)
-  )
-    throw Error("No complete Apple silicon download in this release");
-  return { version, artifact, releasePage };
+  const commit=value.target_commitish;
+  if (!/^[a-f0-9]{40}$/.test(commit || "")) throw Error("The release must target an exact source commit");
+  return {version,commit,releasePage};
 }
 export function createReleaseChecker({
   currentVersion,
@@ -74,7 +60,7 @@ export function createReleaseChecker({
             now() - (state.get("releaseCheckAt") || 0) < 24 * 60 * 60 * 1000)
         )
           return;
-        if (platform !== "darwin" || arch !== "arm64")
+        if (!["darwin","linux","win32"].includes(platform) || !["arm64","x64"].includes(arch))
           return manual ? notify("unsupported") : undefined;
         // Persist attempts too, so network failures do not cause a request on every restart.
         await state.update("releaseCheckAt", now());

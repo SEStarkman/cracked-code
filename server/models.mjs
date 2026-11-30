@@ -271,7 +271,7 @@ export async function loadModel(id) {
           p = path.dirname(p);
         }
       }
-    await fs.writeFile(
+    if (process.platform === "darwin") await fs.writeFile(
       profile,
       `(version 1)\n(allow default)\n(deny network*)\n(allow network-bind (local ip "localhost:*"))\n(allow network-inbound (local ip "localhost:*"))\n(allow network-outbound (remote ip "localhost:*"))\n(deny file-read* (subpath "/Users"))\n${[...parents].map((p) => `(allow file-read-metadata (literal ${JSON.stringify(p)}))`).join("\n")}\n${allow.map((p) => `(allow file-read* (subpath ${JSON.stringify(p)}))`).join("\n")}\n(deny file-write*)\n(allow file-write* (subpath ${JSON.stringify(cache)}) (literal "/dev/null"))\n(deny process-exec)\n(allow process-exec (literal ${JSON.stringify(bin)}))\n`,
     );
@@ -313,7 +313,7 @@ export async function loadModel(id) {
           "--parallel",
           "1",
           "-ngl",
-          "99",
+          process.platform === "darwin" && process.arch === "arm64" ? "99" : "0",
           "--jinja",
           "--chat-template-kwargs",
           '{"enable_thinking":false}',
@@ -322,10 +322,14 @@ export async function loadModel(id) {
         ];
     if (!mlx && m.projector) args.push("--mmproj", m.projector);
     lastLog = "";
-    const p = spawn("/usr/bin/sandbox-exec", ["-f", profile, bin, ...args], {
+    const mac = process.platform === "darwin";
+    const p = spawn(mac ? "/usr/bin/sandbox-exec" : bin, mac ? ["-f", profile, bin, ...args] : args, {
+      windowsHide: true,
       cwd: cache,
       env: {
-        PATH: "/usr/bin:/bin",
+        ...(process.platform === "win32" ? {SystemRoot: process.env.SystemRoot, TEMP: cache, USERPROFILE: cache} : {}),
+        ...(process.platform === "linux" ? {LD_LIBRARY_PATH: path.dirname(bin)} : {}),
+        PATH: process.platform === "win32" ? path.dirname(bin) : "/usr/bin:/bin",
         HOME: cache,
         TMPDIR: cache + "/",
         XDG_CACHE_HOME: cache,

@@ -1,0 +1,78 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { spawn, execFileSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import {
+  installRoot,
+  readInstalled,
+  run,
+  binary,
+  profileArgs,
+} from "./source-paths.mjs";
+
+const [mode, version, commit] = process.argv.slice(2);
+const root = installRoot();
+const installed = await readInstalled(root);
+if (mode === "--restart") {
+  const pid = Number(version);
+  if (!Number.isSafeInteger(pid) || pid <= 1) throw Error("Invalid editor PID");
+  const deadline = Date.now() + 120000;
+  for (;;) {
+    try {
+      process.kill(pid, 0);
+    } catch (error) {
+      if (error.code === "ESRCH") break;
+      throw error;
+    }
+    if (Date.now() > deadline) process.exit(0);
+    await sleep(500);
+  }
+  const child = spawn(binary(installed.dir), await profileArgs(), {
+    stdio: "ignore",
+    detached: true,
+  });
+  child.unref();
+} else {
+  if (
+    mode !== "--install" ||
+    !/^\d+\.\d+\.\d+$/.test(version) ||
+    !/^[a-f0-9]{40}$/.test(commit)
+  )
+    throw Error("Invalid source release.");
+  const scratch = await fs.mkdtemp(path.join(root, "update-"));
+  try {
+    const source = path.join(scratch, "source");
+    await run("git", [
+      "clone",
+      "--depth=1",
+      "--quiet",
+      "--branch",
+      "v" + version,
+      "https://github.com/SEStarkman/cracked-code.git",
+      source,
+    ]);
+    const head = execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: source,
+      encoding: "utf8",
+    }).trim();
+    if (
+      head !== commit ||
+      JSON.parse(await fs.readFile(path.join(source, "package.json"), "utf8"))
+        .version !== version
+    )
+      throw Error("The tagged source does not match the announced release.");
+    const env = {
+      ...process.env,
+      npm_execpath: installed.npm,
+      PATH: path.dirname(installed.node) + path.delimiter + process.env.PATH,
+    };
+    // Installed system Node runs the verified tag. Never build from the user's open workspace.
+    await run(
+      installed.node,
+      [path.join(source, "scripts/source-install.mjs")],
+      { cwd: source, env },
+    );
+  } finally {
+    await fs.rm(scratch, { recursive: true, force: true, maxRetries: 4 });
+  }
+}

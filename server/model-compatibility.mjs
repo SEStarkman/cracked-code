@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import { assessHardware } from "./hardware.mjs";
+import { assessHardware, supportsCodingRuntime } from "./hardware.mjs";
 import { mlxArchitectureSupport } from "./mlx-models.mjs";
 import { ggufFiles, mlxFiles } from "./model-files.mjs";
 const engine = JSON.parse(
@@ -107,16 +107,14 @@ export function discoveryCompatibility(
     return unknown("Complete model file sizes and hashes are unavailable");
   const choices = candidates.map((c) => ({
     ...c,
-    ...assessHardware(hardware, c.size),
+    ...assessHardware(hardware, c.size, format),
   }));
   const fits = choices
     .filter((c) => c.compatible && c.size + 1024 ** 3 < diskBytes)
     .sort((a, b) => b.size - a.size);
   const chosen = fits[0] || choices.sort((a, b) => a.size - b.size)[0];
   const unavailablePlatform =
-    hardware.platform !== "darwin" ||
-    hardware.arch !== "arm64" ||
-    hardware.osMajor < 23;
+    !supportsCodingRuntime(hardware, format);
   const status = fits.length
     ? "fits"
     : unavailablePlatform

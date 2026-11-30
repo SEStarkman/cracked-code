@@ -112,7 +112,7 @@ export async function inspectMLX(dir) {
   if (!mlx) reason = "Safetensors weights are not an MLX quantized model";
   if (!supported.has(type))
     reason = `MLX architecture ${type || "unknown"} is not supported by this runtime`;
-  const assessment = assessHardware(hardwareInfo(), size);
+  const assessment = assessHardware(hardwareInfo(), size, "MLX");
   return {
     format: mlx ? "MLX" : "Safetensors",
     size,

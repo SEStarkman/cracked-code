@@ -4,7 +4,7 @@ Start with an issue describing the behavior you want to change. For a bug, inclu
 
 ## Local setup
 
-Clone this repository and use Node.js 24+ and npm. Building the native app requires an Apple silicon Mac and the Xcode Command Line Tools. No cloud account, API key or `.env` file is required for source checks.
+For the native editor, follow the [source install](README.md#install) and the [platform prerequisites](docs/releases.md#build-tools). To run the fast source checks:
 
 ```sh
 npm ci
@@ -13,7 +13,7 @@ npm test
 npm run build
 ```
 
-On macOS, `npm run workbench:build` creates `.tmp/workbench/crackedcode.app`; `npm run workbench` opens it with the development profile. This downloads verified upstream editor/runtime/browser assets. `npm run dev` provides a lighter standalone browser harness. Native-model inference is supported on Apple silicon.
+Use `npm run dev` for the browser development harness and `npm run desktop:install` for a native build.
 
 Keep temporary fixtures, model downloads, reports and screenshots in `.tmp/`. Keep chats, credentials, weights, Python environments and generated distributions out of Git. The npm `private` flag prevents accidental registry publication; it does not restrict the source license.
 
