@@ -45,6 +45,10 @@ mock.module("../server/completion.mjs", {
     completion: async (endpoint, messages, tools, signal, emit) => {
       const r = answer(messages, tools);
       if (r.content) emit({ type: "token", text: r.content });
+      if (r.stopAfterTokens) {
+        cancelRun();
+        throw new Error("This operation was aborted");
+      }
       return r;
     },
   },
@@ -134,6 +138,24 @@ test("cancellation between calls prevents execution of the next tool in a batch"
   await run();
   assert.equal(executions, 1);
   assert.equal(session.messages.at(-1).content, "Response stopped");
+});
+
+test("stopping mid-answer keeps the partial text in the chat", async () => {
+  answer = () => ({
+    content: "1. The first electronic computer",
+    tool_calls: [],
+    stopAfterTokens: true,
+  });
+  const events = await run();
+  const end = events.findIndex((e) => e.type === "message-end");
+  const error = events.findIndex((e) => e.type === "error");
+  assert.ok(end >= 0 && end < error, "partial answer is sent before the stop notice");
+  assert.equal(events[end].message.content, "1. The first electronic computer");
+  assert.equal(events[end].message.interrupted, true);
+  assert.deepEqual(
+    session.messages.slice(-2).map((m) => m.content),
+    ["1. The first electronic computer", "Response stopped"],
+  );
 });
 
 test("emergency ceiling reserves a final answer and is distinguished from a loop", async () => {

@@ -404,6 +404,8 @@ export async function runAgent(
     if (responseMessage?.content) {
       responseMessage.interrupted = true;
       session.messages.push(responseMessage);
+      // Hand the partial answer to the chat so it stays on screen.
+      emit({ type: "message-end", message: responseMessage });
     }
     const text = abort.signal.aborted ? "Response stopped" : e.message;
     session.messages.push({
