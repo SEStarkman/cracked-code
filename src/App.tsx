@@ -758,6 +758,8 @@ function CodingWorkspace() {
     [fileQuery, setFileQuery] = useState(""),
     [quickFiles, setQuickFiles] = useState<Entry[]>([]);
   const scroll = useRef<HTMLDivElement>(null),
+    // Follow new output only while the reader is at the bottom of the chat.
+    following = useRef(true),
     textarea = useRef<HTMLTextAreaElement>(null),
     editorRef = useRef<any>(null),
     chatRef = useRef<Chat | null>(null),
@@ -839,6 +841,10 @@ function CodingWorkspace() {
     if (chat?.id) localStorage.setItem("crackedcode.lastSession", chat.id);
   }, [chat?.id]);
   useEffect(() => {
+    following.current = true;
+  }, [chat?.id]);
+  useEffect(() => {
+    if (!following.current) return;
     scroll.current?.scrollTo({
       top: scroll.current.scrollHeight,
       behavior: "instant",
@@ -1064,6 +1070,7 @@ function CodingWorkspace() {
     e?.preventDefault();
     const text=resumeTaskId?"Continue the saved task from current disk state. Finish pending work and verify with checks.":prompt.trim();
     if (!text || busy || loadingModel || !selectedModel) return;
+    following.current = true;
     setBusy(true);
     let s = chat;
     if (!s) {
@@ -1550,7 +1557,15 @@ function CodingWorkspace() {
             </IconButton>
           </div>
         </div>
-        <div className="conversation" ref={scroll}>
+        <div
+          className="conversation"
+          ref={scroll}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            following.current =
+              el.scrollHeight - el.scrollTop - el.clientHeight < 48;
+          }}
+        >
           {!renderedMessages.length && !busy ? (
             <div className="empty-chat">
               <div className="empty-mark">
