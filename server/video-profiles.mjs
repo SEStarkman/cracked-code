@@ -28,3 +28,38 @@ export function videoDuration(prompt) {
 export function videoContinuity(frames) {
   return {mode:'latent-carry',version:1,windowFrames:97,carryFrames:25,windows:Math.ceil((frames-1)/96),lookStrength:0.45};
 }
+// LTX distilled renders 24 fps clips of 8n+1 frames; longer clips continue motion in latent windows.
+export const videoLengths = [2, 4, 6, 8, 10, 12, 15, 20, 30, 45, 60];
+export const defaultVideoLength = 8;
+/** Lengths and resolutions the LTX pipeline accepts and this machine's memory fits. */
+export function videoOptions(hardware) {
+  const fits = p => hardware.memoryGB >= p.minimumMemoryGB && hardware.memoryGB - (hardware.codingMemoryGB || 0) - 8 >= p.workingMemoryGB;
+  const sizes = videoProfiles.filter(fits);
+  if (!sizes.length) return null;
+  const auto = sizes.filter(p => p.id !== "hd").at(-1) || sizes[0];
+  return {
+    fps: 24,
+    lengths: videoLengths,
+    defaultLength: defaultVideoLength,
+    resolutions: [...sizes.map(p => ({width:p.width,height:p.height})), ...sizes.map(p => ({width:p.height,height:p.width}))],
+    defaultResolution: {width:auto.width,height:auto.height},
+  };
+}
+/** Explicit length and resolution from the Create controls; undefined fields fall back to the prompt and Auto. */
+export function videoChoice(video) {
+  if (video === undefined) return {};
+  if (!video || typeof video !== "object" || Array.isArray(video)) throw Error("Invalid video settings");
+  const out = {};
+  if (video.seconds !== undefined) {
+    if (!Number.isInteger(video.seconds) || video.seconds < 1 || video.seconds > 60) throw Error("Choose a video from 1 to 60 whole seconds");
+    out.seconds = video.seconds;
+  }
+  if (video.width !== undefined || video.height !== undefined) {
+    if (!Number.isInteger(video.width) || !Number.isInteger(video.height)) throw Error("Choose a supported video resolution");
+    if (!videoProfiles.some(p => (p.width === video.width && p.height === video.height) || (p.height === video.width && p.width === video.height)))
+      throw Error("Choose a supported video resolution");
+    out.width = video.width;
+    out.height = video.height;
+  }
+  return out;
+}

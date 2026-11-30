@@ -32,6 +32,8 @@ import {
   nativeMediaCharacter,
   nativeMediaGenerate,
   nativeMediaCancel,
+  nativeMediaEdit,
+  nativeMediaEditDecision,
   stopNativeMedia,
 } from "./native-media.mjs";
 import http from "node:http";
@@ -55,6 +57,7 @@ import {
   mediaCancel,
   mediaPreview,
   mediaUpload,
+  mediaOpen,
 } from "./media.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
@@ -169,6 +172,14 @@ export function createServer() {
           return json(res, 200, await nativeMediaList());
         if (route === "/api/media/native/jobs" && method === "POST")
           return json(res, 200, await nativeMediaGenerate(await body(req)));
+        if (route === "/api/media/native/edits" && method === "POST")
+          return json(res, 200, await nativeMediaEdit(await body(req, 24 * 1024 ** 2)));
+        if (route === "/api/media/native/edits/decision" && method === "POST")
+          return json(res, 200, await nativeMediaEditDecision(await body(req)));
+        if (route === "/api/media/open" && method === "POST") {
+          const b = await body(req, 90 * 1024 ** 2);
+          return json(res, 200, await mediaOpen(b.base64, b.filename));
+        }
         if (route === "/api/media/native/cancel" && method === "POST")
           return json(res, 200, await nativeMediaCancel((await body(req)).id));
         if (route === "/api/media/native/characters" && method === "POST")

@@ -319,6 +319,31 @@ export async function mediaPreview(id) {
       (await fs.readFile(a.path)).toString("base64"),
   };
 }
+export async function removeAsset(id) {
+  const a = await read(assetFile(uuid(id)));
+  if (!a) return;
+  await fs.rm(path.join(mediaDir, "assets", id + "." + a.ext), { force: true });
+  await fs.rm(assetFile(id), { force: true });
+}
+export const maxOpenedVideoBytes = 64 * 1024 ** 2;
+/** Open an existing image or MP4/WebM clip in Create so a region of it can be fixed. */
+export async function mediaOpen(base64, label = "Opened media") {
+  if (typeof base64 !== "string" || base64.length > Math.ceil(maxOpenedVideoBytes / 3) * 4 || !/^[A-Za-z0-9+/]*={0,2}$/.test(base64))
+    throw Error("Choose an image or a video under 64 MB");
+  const bytes = Buffer.from(base64, "base64");
+  let type;
+  if (bytes.length >= 12 && bytes.toString("ascii", 4, 8) === "ftyp") type = ["mp4", "video/mp4"];
+  else if (bytes.length >= 4 && bytes.subarray(0, 4).equals(Buffer.from([26, 69, 223, 163]))) type = ["webm", "video/webm"];
+  else {
+    if (bytes.length > 32 * 1024 ** 2) throw Error("Choose an image under 32 MB");
+    type = imageType(bytes);
+  }
+  if (bytes.length > maxOpenedVideoBytes) throw Error("Choose an image or a video under 64 MB");
+  const a = await saveAsset(bytes, ...type, "opened");
+  a.label = String(label).replace(/[\x00-\x1f]/g, "").slice(0, 120);
+  await write(assetFile(a.id), a);
+  return a;
+}
 export async function mediaUpload(base64, label = "Input image") {
   if (
     typeof base64 !== "string" ||

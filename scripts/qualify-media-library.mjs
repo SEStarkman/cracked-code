@@ -361,7 +361,8 @@ try {
   await save();
   await create.getByRole("tab", { name: "Video", exact: true }).click();
   await create.getByLabel("Generation model").selectOption(video.id);
-  await create.getByLabel("Video quality").selectOption("preview");
+  await create.getByLabel("Video length").selectOption("2");
+  await create.getByLabel("Video resolution").selectOption("512x320");
   await create
     .getByLabel("Creation prompt")
     .fill(

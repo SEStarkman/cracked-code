@@ -1,4 +1,5 @@
 import CharacterStudio from "./CharacterStudio";
+import RegionEditor, { type RegionFix } from "./RegionEditor";
 import { useEffect, useRef, useState } from "react";
 import { api, post, setToken } from "./api";
 import {
@@ -11,6 +12,10 @@ import {
   X,
   UserRound,
   Plus,
+  FolderOpen,
+  Wand2,
+  Check,
+  Trash2,
 } from "lucide-react";
 type Asset = {
   id: string;
@@ -46,6 +51,13 @@ type Job = {
   duration?: number;
   frames?: number;
   fps?: number;
+  edit?: { source: string; sourceMime?: string; mask: string; startSeconds?: number; endSeconds?: number; decision?: string };
+};
+type VideoOptions = {
+  lengths: number[];
+  defaultLength: number;
+  resolutions: { width: number; height: number }[];
+  defaultResolution: { width: number; height: number };
 };
 type Pack = {
   id: string;
@@ -56,6 +68,7 @@ type Pack = {
   installed: boolean;
   compatible: boolean;
   hidden?: boolean;
+  videoOptions?: VideoOptions | null;
   download?: { status: string; bytes: number; error?: string;runtime?:boolean };
 };
 type Engine = {
@@ -64,8 +77,9 @@ type Engine = {
   memoryGB: number;
   packs: Pack[];
   selection?: {image:string;video:string};
-  videoQualities?: {id:string;label:string;width?:number;height?:number;compatible:boolean}[];
+  regionEdit?: { image: boolean; video: boolean };
 };
+const sizeKey = (s: { width: number; height: number }) => `${s.width}x${s.height}`;
 export default function MediaStudio() {
   const [engine, setEngine] = useState<Engine>(),
     [kind, setKind] = useState("image"),
@@ -86,11 +100,15 @@ export default function MediaStudio() {
     [modelsOpen, setModelsOpen] = useState(false),
     [trainingOpen, setTrainingOpen] = useState(false),
     [advanced, setAdvanced] = useState<Record<string, number>>({}),
-    [videoQuality,setVideoQuality]=useState("auto");
+    [videoLength, setVideoLength] = useState<number>(),
+    [videoSize, setVideoSize] = useState(""),
+    [opened, setOpened] = useState<Asset>(),
+    [fixing, setFixing] = useState(false),
+    [before, setBefore] = useState("");
   const refreshing = useRef(false),
     dialogRef = useRef<HTMLElement>(null);
   const selectedJob = jobs.find((j) => j.id === selected),
-    asset = selectedJob?.outputs[0];
+    asset = selectedJob ? selectedJob.outputs[0] : opened;
   const allImages = [
     ...inputs,
     ...jobs.flatMap((j) =>
@@ -105,6 +123,12 @@ export default function MediaStudio() {
     ];
   const pack = engine?.packs.find((p) => p.id === (kind === "image" ? engine?.selection?.image || "klein" : engine?.selection?.video || "ltx")),
     needsImage = kind === "video" && !pickedCharacter?.training;
+  const videoOptions = kind === "video" ? pack?.videoOptions : undefined,
+    length = videoOptions?.lengths.includes(videoLength as number) ? (videoLength as number) : videoOptions?.defaultLength,
+    resolution = videoOptions?.resolutions.find((r) => sizeKey(r) === videoSize) || videoOptions?.defaultResolution,
+    fixKind = asset?.mime.startsWith("video/") ? "video" : "image",
+    canFix = !!asset && !!engine?.regionEdit?.[fixKind] && (!selectedJob || selectedJob.status === "complete"),
+    comparing = !!selectedJob?.edit && selectedJob.status === "complete" && !!asset;
   const packsReady =
     !!pack?.installed &&
     (!needsImage || !!engine?.packs.find((p) => p.id === (engine?.selection?.image || "klein"))?.installed);
@@ -172,6 +196,23 @@ export default function MediaStudio() {
       alive = false;
     };
   }, [asset?.id]);
+  useEffect(() => {
+    let alive = true;
+    setBefore("");
+    setFixing(false);
+    const source = selectedJob?.edit?.source;
+    if (source)
+      api<{ dataUrl: string }>("/media/preview?id=" + source)
+        .then((v) => {
+          if (alive) setBefore(v.dataUrl);
+        })
+        .catch((e) => {
+          if (alive) setError(e.message);
+        });
+    return () => {
+      alive = false;
+    };
+  }, [selectedJob?.id, selectedJob?.edit?.source]);
   useEffect(() => {
     let alive = true;
     for (const r of effectiveReferences) {
@@ -258,6 +299,51 @@ export default function MediaStudio() {
       setPending(false);
     }
   }
+  async function open(files: FileList | null) {
+    const file = files?.[0];
+    if (!file) return;
+    setError("");
+    try {
+      if (file.size > 64 * 1024 ** 2) throw Error("Choose an image or a video under 64 MB");
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const r = new FileReader();
+        r.onload = () => resolve(String(r.result).split(",")[1]);
+        r.onerror = () => reject(Error("Could not read file"));
+        r.readAsDataURL(file);
+      });
+      const a = await post<Asset>("/media/open", { base64, filename: file.name });
+      setSelected("");
+      setOpened(a);
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  async function fix(region: RegionFix) {
+    if (!asset || pending) return;
+    setPending(true);
+    setError("");
+    try {
+      const j = await post<Job>("/media/native/edits", { source: asset.id, ...region });
+      setFixing(false);
+      setSelected(j.id);
+      await refresh();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setPending(false);
+    }
+  }
+  async function decide(keep: boolean) {
+    if (!selectedJob) return;
+    const id = selectedJob.id, source = selectedJob.edit?.source;
+    await action(async () => {
+      await post("/media/native/edits/decision", { id, keep });
+      if (!keep) {
+        const parent = jobs.find((j) => j.outputs[0]?.id === source);
+        setSelected(parent?.id || "");
+      }
+    });
+  }
   async function generate(e: React.FormEvent) {
     e.preventDefault();
     if (pending) return;
@@ -272,7 +358,9 @@ export default function MediaStudio() {
         references,
         characterId: character || undefined,
         advanced,
-        ...(kind === "video" ? {quality:videoQuality} : {}),
+        ...(kind === "video" && videoOptions && length && resolution
+          ? { video: { seconds: length, width: resolution.width, height: resolution.height } }
+          : {}),
       });
       setSelected(j.id);
       await refresh();
@@ -322,6 +410,18 @@ export default function MediaStudio() {
           ))}
         </div>
         <button onClick={() => setModelsOpen(true)}>Models</button>
+        <label className="media-open" title="Open an image or video">
+          <FolderOpen size={15} /> Open
+          <input
+            aria-label="Open an image or video"
+            type="file"
+            accept="image/png,image/jpeg,image/webp,video/mp4,video/webm"
+            onChange={(e) => {
+              open(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>
         <span className="media-native-status" role="status">
           {engine?.available
             ? "On device"
@@ -450,12 +550,30 @@ export default function MediaStudio() {
               maxLength={4000}
             />
           </label>
-          {kind === "video" && <label className="media-character-select">
-            Quality
-            <select aria-label="Video quality" value={videoQuality} onChange={e=>{setVideoQuality(e.target.value);setAdvanced({});}}>
-              {(engine?.videoQualities||[{id:"auto",label:"Auto",compatible:true}]).map(q=><option key={q.id} value={q.id} disabled={!q.compatible}>{q.label}{q.width?` · ${q.width}×${q.height}`:""}</option>)}
-            </select>
-          </label>}
+          {videoOptions && length && resolution && (
+            <div className="media-video-options">
+              <label className="media-character-select">
+                Length
+                <select aria-label="Video length" value={length} onChange={(e) => setVideoLength(Number(e.target.value))}>
+                  {videoOptions.lengths.map((s) => (
+                    <option key={s} value={s}>
+                      {s} s
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label className="media-character-select">
+                Resolution
+                <select aria-label="Video resolution" value={sizeKey(resolution)} onChange={(e) => setVideoSize(e.target.value)}>
+                  {videoOptions.resolutions.map((r) => (
+                    <option key={sizeKey(r)} value={sizeKey(r)}>
+                      {r.width} × {r.height}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          )}
           <label className="media-character-select">
             <span>
               <UserRound size={14} /> Character
@@ -571,12 +689,7 @@ export default function MediaStudio() {
           <details className="media-advanced">
             <summary>Advanced</summary>
             <div className="media-fields">
-              {[
-                "width",
-                "height",
-                "seed",
-                ...(kind === "video" ? [] : ["steps"]),
-              ].map((key) => (
+              {(kind === "video" ? ["seed"] : ["width", "height", "seed", "steps"]).map((key) => (
                 <label key={key}>
                   {key[0].toUpperCase() + key.slice(1)}
                   <input
@@ -623,6 +736,36 @@ export default function MediaStudio() {
           )}
         </form>
         <section className="media-results" aria-label="Generated media">
+          {fixing && asset && preview ? (
+            <RegionEditor
+              key={asset.id}
+              src={preview}
+              video={fixKind === "video"}
+              pending={pending}
+              onCancel={() => setFixing(false)}
+              onSubmit={fix}
+            />
+          ) : comparing && preview ? (
+            <div className="media-compare">
+              {[
+                ["Before", before],
+                ["After", preview],
+              ].map(([label, src]) => (
+                <figure key={label}>
+                  {src ? (
+                    fixKind === "video" ? (
+                      <video src={src} controls loop aria-label={label + " video"} />
+                    ) : (
+                      <img src={src} alt={label} />
+                    )
+                  ) : (
+                    <RefreshCw size={24} className="spin" />
+                  )}
+                  <figcaption>{label}</figcaption>
+                </figure>
+              ))}
+            </div>
+          ) : (
           <div className="media-preview">
             {preview ? (
               asset?.mime.startsWith("video/") ? (
@@ -660,10 +803,38 @@ export default function MediaStudio() {
               </div>
             )}
           </div>
-          {selectedJob && (
+          )}
+          {!selectedJob && opened && !fixing && (
+            <div className="media-output-bar">
+              <span>{opened.label || "Opened"}</span>
+              <div>
+                {canFix && (
+                  <button onClick={() => setFixing(true)} disabled={!preview}>
+                    <Wand2 size={14} /> Fix
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
+          {selectedJob && !fixing && (
             <div className="media-output-bar">
               <span>{selectedJob.stage || selectedJob.status}{selectedJob.totalShots ? ` · Shot ${selectedJob.shot}/${selectedJob.totalShots}` : selectedJob.secondsGenerated !== undefined && selectedJob.status === "running" ? ` · ${selectedJob.secondsGenerated}/${selectedJob.duration} s` : ""}</span>
               <div>
+                {comparing && !selectedJob.edit?.decision && (
+                  <>
+                    <button onClick={() => decide(true)}>
+                      <Check size={14} /> Keep
+                    </button>
+                    <button onClick={() => decide(false)}>
+                      <Trash2 size={14} /> Discard
+                    </button>
+                  </>
+                )}
+                {canFix && (
+                  <button onClick={() => setFixing(true)} disabled={!preview}>
+                    <Wand2 size={14} /> Fix
+                  </button>
+                )}
                 {asset?.mime.startsWith("image/") && (
                   <button onClick={() => addReference(asset)}>
                     Use as reference
@@ -724,7 +895,9 @@ export default function MediaStudio() {
                 className={j.id === selected ? "selected" : ""}
                 onClick={() => setSelected(j.id)}
               >
-                {j.kind === "image" ? (
+                {j.edit ? (
+                  <Wand2 size={16} />
+                ) : j.kind === "image" ? (
                   <ImageIcon size={16} />
                 ) : (
                   <Film size={16} />
