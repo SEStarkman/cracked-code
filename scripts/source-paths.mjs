@@ -77,9 +77,28 @@ export async function npmCli() {
       ))
     )
       return file;
+  // Homebrew keeps npm outside Node's versioned folder; find it through PATH.
+  const onPath = await npmOnPath();
+  if (onPath) return onPath;
   throw Error(
     "Start the build with npm run desktop:install so it can locate npm.",
   );
+}
+
+export async function npmOnPath(searchPath = process.env.PATH || "") {
+  for (const dir of searchPath.split(path.delimiter).filter(Boolean)) {
+    const bundled = path.join(dir, "node_modules/npm/bin/npm-cli.js");
+    if (
+      await fs.stat(bundled).then(
+        (s) => s.isFile(),
+        () => false,
+      )
+    )
+      return bundled;
+    const linked = await fs.realpath(path.join(dir, "npm")).catch(() => "");
+    if (linked.endsWith("npm-cli.js")) return linked;
+  }
+  return null;
 }
 export async function profileArgs() {
   // Reuse the profile of older Mac workbench installations on their first source launch.
@@ -184,4 +203,16 @@ export async function usableNode(
       installed.node +
       ". Install Node.js 26.13.1 or later, then try the update again.",
   );
+}
+
+// node-gyp's make builds split include paths at spaces, so native modules fail
+// to compile under folders such as macOS's "Application Support", where in-app
+// updates check out the new release. Returns the first folder without spaces.
+export function buildBase(candidates) {
+  const base = candidates.find((dir) => dir && !/\s/.test(path.resolve(dir)));
+  if (!base)
+    throw Error(
+      "The editor build needs a folder whose path has no spaces. Set TMPDIR (TEMP on Windows) to one, then try again.",
+    );
+  return base;
 }
