@@ -1,4 +1,5 @@
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 import { spawn } from "node:child_process";
@@ -12,6 +13,7 @@ import {
   npmCli,
   profileArgs,
   stableNode,
+  buildBase,
 } from "./source-paths.mjs";
 import { compareVersions } from "../server/release-check.mjs";
 import { probe } from "./source-probe.mjs";
@@ -58,8 +60,9 @@ if (process.argv.includes("--start")) {
     if (installed && compareVersions(version, installed.version) < 0)
       throw Error("A newer version is already installed.");
     await fs.writeFile(path.join(lock, "pid"), String(process.pid));
-    await fs.mkdir(path.join(repo, ".tmp"), { recursive: true });
-    work = await fs.mkdtemp(path.join(repo, ".tmp", "editor-build-"));
+    const base = buildBase([path.join(repo, ".tmp"), os.tmpdir()]);
+    await fs.mkdir(base, { recursive: true });
+    work = await fs.mkdtemp(path.join(base, "editor-build-"));
     await run(process.execPath, [npm, "ci", "--include=dev", "--no-fund", "--no-audit"], {
       cwd: repo,
     });
