@@ -12,6 +12,11 @@ const root = path.resolve("website"),
     ".js": "application/javascript",
     ".json": "application/json",
     ".svg": "image/svg+xml",
+    ".jpg": "image/jpeg",
+    ".woff2": "font/woff2",
+    ".sh": "text/plain; charset=utf-8",
+    ".ps1": "text/plain; charset=utf-8",
+    ".txt": "text/plain; charset=utf-8",
   };
 http
   .createServer(async (req, res) => {

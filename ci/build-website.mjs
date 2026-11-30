@@ -13,8 +13,12 @@ for (const f of [
   "style.css",
   "app.js",
   "icon.svg",
+  "install.sh",
+  "install.ps1",
 ])
   await fs.copyFile("website/" + f, path.join(out, f));
+for (const dir of ["fonts", "img"])
+  await fs.cp("website/" + dir, path.join(out, dir), { recursive: true });
 // Fixed asset names need a new cache key for every deployed source revision.
 const htmlFile = path.join(out, "index.html");
 let html = await fs.readFile(htmlFile, "utf8");
