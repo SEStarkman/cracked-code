@@ -21,13 +21,17 @@ Customize bindings in Keyboard Shortcuts. Cmd+C in the agent copies selected tex
 
 ## Choose models
 
-**Model Library** has Installed, Discover and Downloads sections, with Coding, Image and Video filters. Discovery uses the Hugging Face Hub API; new releases appear without adding them to a curated list. Sort and filter by estimated hardware fit, and check each model’s license, format, architecture and complete required files.
+Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Choose **Set up on this Mac** to install compatible weights, companion files and any managed runtime the model needs. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
+
+- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Open Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in Finder.
+- **Discover** lets you find models, inspect requirements and start setup. **Repository files** saves an individual file or the whole repository, including for families that have no local engine. For gated or private repositories, connect a Hugging Face account with read access.
+- **Transfers** shows downloads in progress and anything paused or waiting for a retry. When a transfer finishes, find the result in **My models**.
 
 GGUF uses the bundled llama.cpp runtime. Supported MLX text/vision models use a separate managed runtime installed when needed. Sharded weights need every shard; multimodal GGUF models can also need a matching vision projector. Supported architectures and checkpoint layouts are checked independently of memory.
 
 **View requirements** distinguishes CPU/OS limits, memory after reserving macOS and the loaded coding model, required additional disk space, runtime packages and model companions. Missing managed packages can be repaired. A missing engine integration or unsupported GPU format cannot be fixed by installing arbitrary Python packages; the app offers a supported alternative where available.
 
-Downloads use pinned revisions, byte counts and SHA-256. Pause/resume retains verified transfer state across restart. Unverified files are not installed models. Models may also be imported from supported existing local folders; those folders and other model-manager apps are optional.
+Downloads use pinned revisions and check file integrity against publisher metadata. Pause/resume retains verified transfer state across restart. Unverified files are not installed models. Models may also be imported from supported existing local folders; those folders and other model-manager apps are optional.
 
 Memory flags are estimates. Actual loading/inference verifies operation, and neither a model name nor a successful tool-format check establishes coding quality.
 
