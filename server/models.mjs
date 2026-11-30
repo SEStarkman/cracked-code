@@ -232,7 +232,7 @@ export async function loadModel(id) {
   const promise = (async () => {
     const m = await getModel(id);
     const mlx = m.format === "MLX";
-    const bin = mlx ? await ensureMLX() : await runtime();
+    const bin = await fs.realpath(mlx ? await ensureMLX() : await runtime());
     await stopModel();
     const available = availableMemoryGB();
     if (available < m.memoryGB * 0.75)
@@ -255,13 +255,18 @@ export async function loadModel(id) {
         await header.close();
       }
     }
-    const cache = path.join(dataDir, "runtime-cache");
-    await fs.mkdir(cache, { recursive: true });
+    const cacheDir = path.join(dataDir, "runtime-cache");
+    await fs.mkdir(cacheDir, { recursive: true });
+    const cache = await fs.realpath(cacheDir);
     const profile = path.join(cache, "model.sb");
     const worker = fileURLToPath(new URL("./mlx-worker.py", import.meta.url));
+    // macOS authorizes the physical path. Keep the stored model ID and permit
+    // the same model directory when a profile lives behind a symlink.
+    const modelDir = await fs.realpath(mlx ? m.path : path.dirname(m.path));
+    const modelPath = mlx ? modelDir : path.join(modelDir, path.basename(m.path));
     const allow = mlx
-      ? [m.path, mlxRoot, path.dirname(worker), cache]
-      : [path.dirname(m.path), path.dirname(bin), cache];
+      ? [modelDir, await fs.realpath(mlxRoot), await fs.realpath(path.dirname(worker)), cache]
+      : [modelDir, path.dirname(bin), cache];
     const parents = new Set();
     if (mlx)
       for (const allowed of allow) {
@@ -291,14 +296,14 @@ export async function loadModel(id) {
           "-B",
           "-u",
           worker,
-          m.path,
+          modelPath,
           String(port),
           m.vision ? "vision" : "text",
           String(contextProfile.contextTokens),
         ]
       : [
           "-m",
-          m.path,
+          modelPath,
           "--host",
           "127.0.0.1",
           "--port",
@@ -320,7 +325,7 @@ export async function loadModel(id) {
           "--n-predict",
           "6144",
         ];
-    if (!mlx && m.projector) args.push("--mmproj", m.projector);
+    if (!mlx && m.projector) args.push("--mmproj", path.join(modelDir, path.basename(m.projector)));
     lastLog = "";
     const mac = process.platform === "darwin";
     const p = spawn(mac ? "/usr/bin/sandbox-exec" : bin, mac ? ["-f", profile, bin, ...args] : args, {
