@@ -62,11 +62,12 @@ try {
     "https://github.com/SEStarkman/cracked-code",
   );
   assert.equal(
-    await page
-      .getByRole("link", { name: "Installation instructions" })
-      .getAttribute("href"),
-    "https://github.com/SEStarkman/cracked-code#install",
+    await page.locator("#install-unix").innerText(),
+    "curl -fsSL https://starklabs-crackedcode.web.app/install.sh | sh",
   );
+  const script = await page.request.get(base + "/install.sh");
+  assert.equal(script.status(), 200);
+  assert.match(await script.text(), /^#!\/bin\/sh\n/);
   assert.equal(await page.locator('a[href$=".zip"]').count(), 0);
   report.checks.repositoryFirstActions = true;
   report.passed = true;

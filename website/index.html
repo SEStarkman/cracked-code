@@ -5,331 +5,161 @@
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta
       name="description"
-      content="crackedcode is a local-first code editor with coding agents, a model library, and image and video generation on Apple silicon."
+      content="crackedcode is an open-source code editor with a built-in agent that runs on local models, plus image and video generation on your own machine."
     />
-    <meta name="theme-color" content="#050506" />
-    <title>crackedcode — Local AI coding workspace</title>
+    <meta name="theme-color" content="#161617" />
+    <title>crackedcode</title>
     <link rel="icon" href="icon.svg" type="image/svg+xml" />
+    <link rel="preload" href="fonts/red-hat-text.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="style.css" />
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <header class="header wrap">
-      <a class="wordmark" href="#" aria-label="crackedcode home"
-        ><span aria-hidden="true" class="mark">&lt;/&gt;</span>crackedcode</a
-      >
-      <nav aria-label="Main">
-        <a href="#workspace">Workspace</a
-        ><a href="#requirements">Requirements</a
-        ><a
-          class="nav-download"
-          href="https://github.com/SEStarkman/cracked-code"
-          >GitHub ↗</a
-        >
-      </nav>
+    <svg width="0" height="0" class="defs" aria-hidden="true">
+      <symbol id="icon-copy" viewBox="0 0 16 16">
+        <rect x="5.5" y="5.5" width="8" height="8" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.3" />
+        <path d="M10.5 3.5v-.5A1.5 1.5 0 0 0 9 1.5H4A1.5 1.5 0 0 0 2.5 3v5A1.5 1.5 0 0 0 4 9.5h.5" fill="none" stroke="currentColor" stroke-width="1.3" />
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 16 16">
+        <path d="m3.5 8.5 3 3 6-7" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+      </symbol>
+    </svg>
+
+    <header class="site-header">
+      <div class="wrap">
+        <a class="brand" href="#"><img src="icon.svg" alt="" width="24" height="24" />crackedcode</a>
+        <nav aria-label="Site">
+          <a href="#install">Install</a>
+          <a class="opt" href="https://github.com/SEStarkman/cracked-code/blob/main/docs/user-guide.md">Docs</a>
+          <a class="opt" href="https://github.com/SEStarkman/cracked-code/releases">Releases</a>
+          <a href="https://github.com/SEStarkman/cracked-code">Source</a>
+        </nav>
+      </div>
     </header>
-    <main>
-      <section class="hero wrap" aria-labelledby="headline">
-        <div class="hero-copy">
-          <div class="hero-icon" aria-hidden="true">
-            <svg viewBox="0 0 64 64" fill="none">
-              <path
-                d="m22 20-12 12 12 12m20-24 12 12-12 12M37 14 27 50"
-                stroke="currentColor"
-                stroke-width="4"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              />
-            </svg>
-          </div>
-          <h1 id="headline">crackedcode</h1>
-          <p>
-            A local code editor, coding agent, and image &amp; video studio.
-          </p>
-          <a
-            id="hero-repository"
-            class="button primary"
-            href="https://github.com/SEStarkman/cracked-code"
-            >View on GitHub <span aria-hidden="true">↗</span></a
-          >
-          <div class="platform">macOS · Windows · Linux</div>
-        </div>
-        <div class="demo" aria-label="Interactive model selector preview">
-          <div class="window-bar">
-            <div class="window-controls" aria-hidden="true">
-              <i></i><i></i><i></i>
-            </div>
-            <span>crackedcode</span><span class="preview-label">Preview</span>
-          </div>
-          <div class="editor-surface">
-            <div class="editor-rail" aria-hidden="true">
-              <span>▱</span><span>⌕</span><span>⑂</span
-              ><span class="rail-active">▱<br />▱</span>
-            </div>
-            <div class="editor-main">
-              <div class="editor-tab">
-                <span>workspace</span><span class="file-tab">app.ts</span>
-              </div>
-              <div class="code-lines" aria-hidden="true">
-                <span><i>1</i><b>type</b> LocalModel = {</span>
-                <span><i>2</i> name: <em>string</em>;</span>
-                <span><i>3</i> format: <em>"GGUF"</em> | <em>"MLX"</em>;</span>
-                <span><i>4</i>};</span>
-                <span><i>5</i>&nbsp;</span>
-                <span><i>6</i><b>export function</b> selectModel(</span>
-                <span><i>7</i> models: LocalModel[],</span>
-                <span><i>8</i> name: <em>string</em></span>
-                <span><i>9</i>) {</span>
-                <span><i>10</i> <b>return</b> models.find(</span>
-                <span><i>11</i> model =&gt; model.name === name</span>
-                <span><i>12</i> );</span>
-                <span><i>13</i>}</span>
-              </div>
-              <div class="selector">
-                <div class="selector-heading">
-                  <span>Choose a local model</span
-                  ><button
-                    id="motion"
-                    aria-label="Pause model animation"
-                    aria-pressed="false"
-                  >
-                    <span aria-hidden="true">Ⅱ</span>
-                  </button>
-                </div>
-                <div
-                  class="selector-tabs"
-                  role="tablist"
-                  aria-label="Preview model type"
-                >
-                  <button
-                    role="tab"
-                    id="tab-all"
-                    aria-selected="true"
-                    data-kind="all"
-                  >
-                    All</button
-                  ><button
-                    role="tab"
-                    id="tab-coding"
-                    aria-selected="false"
-                    data-kind="coding"
-                  >
-                    Coding</button
-                  ><button
-                    role="tab"
-                    id="tab-image"
-                    aria-selected="false"
-                    data-kind="image"
-                  >
-                    Image</button
-                  ><button
-                    role="tab"
-                    id="tab-video"
-                    aria-selected="false"
-                    data-kind="video"
-                  >
-                    Video
-                  </button>
-                </div>
-                <div
-                  class="reel"
-                  role="tabpanel"
-                  aria-label="Example models"
-                  tabindex="0"
-                >
-                  <div class="reel-focus" aria-hidden="true"></div>
-                  <div id="model-track" class="model-track"></div>
-                </div>
-                <div class="selector-footer">
-                  <span id="selection-name">Qwen3.8 27B</span
-                  ><span>On device</span>
-                </div>
-              </div>
-              <div class="demo-status">
-                <span>Models downloaded separately</span><span>GGUF / MLX</span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-      <section
-        id="workspace"
-        class="workspace wrap"
-        aria-labelledby="workspace-title"
-      >
-        <div class="section-intro">
-          <h2 id="workspace-title">Coding, images <br />&amp; video.</h2>
-          <p>
-            Use familiar editor tools alongside local inference. Model
-            discovery, downloads, and hardware estimates are built in.
-          </p>
-        </div>
-        <div class="workflow-list">
-          <article>
-            <span class="type-icon" aria-hidden="true">&lt;/&gt;</span>
-            <div>
-              <h3>Build with an agent</h3>
-              <p>
-                Open your project, review proposed edits, and run approved
-                checks. Resume interrupted tasks or restore a checkpoint.
-              </p>
-              <span class="formats">GGUF · MLX · supported vision models</span>
-            </div>
-          </article>
-          <article>
-            <span class="type-icon" aria-hidden="true">▧</span>
-            <div>
-              <h3>Generate images</h3>
-              <p>
-                Describe an image and add references in Create. Download a
-                supported model pack with its required components.
-              </p>
-              <span class="formats">FLUX.2 Klein 4B</span>
-            </div>
-          </article>
-          <article>
-            <span class="type-icon" aria-hidden="true">▤</span>
-            <div>
-              <h3>Generate video</h3>
-              <p>
-                Turn a prompt or starting image into video. Keep outputs in the
-                same workspace, with local playback and export.
-              </p>
-              <span class="formats">LTX-2.3 · supported MLX pipeline</span>
-            </div>
-          </article>
-        </div>
-      </section>
-      <section class="library wrap" aria-labelledby="library-title">
+
+    <main class="wrap">
+      <div class="intro">
         <div>
-          <h2 id="library-title">Model library</h2>
-          <p>
-            The library reads new releases from Hugging Face. Filter by Coding,
-            Image, or Video, then check format, memory, and runtime support
-            before downloading.
-          </p>
-          <p class="quiet">
-            Memory fit is an estimate. A model also needs a supported
-            architecture and pipeline. The selector above is a preview, not a
-            compatibility result for your computer.
-          </p>
-        </div>
-        <div class="library-lines">
-          <div>
-            <span>Discovery</span><strong>Live Hugging Face catalog</strong>
-          </div>
-          <div>
-            <span>Downloads</span><strong>Pause, resume, verify</strong>
-          </div>
-          <div><span>Setup</span><strong>Managed runtimes</strong></div>
-          <div><span>Inference</span><strong>Local after download</strong></div>
-        </div>
-      </section>
-      <section
-        id="requirements"
-        class="requirements wrap"
-        aria-labelledby="requirements-title"
-      >
-        <h2 id="requirements-title">System requirements</h2>
-        <div
-          class="requirements-table"
-          role="table"
-          aria-label="System requirements"
-        >
-          <div role="row">
-            <span role="columnheader">Feature</span
-            ><span role="columnheader">Requirements</span>
-          </div>
-          <div role="row">
-            <strong role="cell">Editor &amp; coding</strong
-            ><span role="cell"
-              >GGUF on macOS, Windows and Linux · 8 GB RAM minimum. Larger models need
-              more memory.</span
-            >
-          </div>
-          <div role="row">
-            <strong role="cell">Image generation</strong
-            ><span role="cell"
-              >Apple silicon · macOS 26+ · 24 GB RAM estimated for the supported
-              image pack.</span
-            >
-          </div>
-          <div role="row">
-            <strong role="cell">Video generation</strong
-            ><span role="cell"
-              >Apple silicon · macOS 26+ · 64 GB RAM estimated for the supported
-              video pipeline.</span
-            >
-          </div>
-          <div role="row">
-            <strong role="cell">Storage &amp; internet</strong
-            ><span role="cell"
-              >Internet is needed for initial downloads. Models and runtime
-              components can use tens of gigabytes; the app checks available
-              space.</span
-            >
+          <h1>crackedcode</h1>
+          <p class="lede">A code editor with a built-in agent that runs on local models, plus a studio for generating images and video on your own machine.</p>
+          <div class="oneline">
+            <p class="label">macOS and Linux</p>
+            <div class="command">
+              <pre id="install-unix">curl -fsSL https://starklabs-crackedcode.web.app/install.sh | sh</pre>
+              <button class="copy" type="button" data-copy="#install-unix" aria-label="Copy install command">
+                <svg aria-hidden="true"><use href="#icon-copy" /></svg>
+              </button>
+            </div>
+            <p class="windows">
+              Windows, in PowerShell: <code id="install-windows">irm https://starklabs-crackedcode.web.app/install.ps1 | iex</code>
+              <button class="copy inline" type="button" data-copy="#install-windows" aria-label="Copy Windows install command">
+                <svg aria-hidden="true"><use href="#icon-copy" /></svg>
+              </button>
+            </p>
           </div>
         </div>
-        <details>
-          <summary>What stays local?</summary>
-          <p>
-            Chats, project files, downloaded models, and generated media are
-            stored on your computer. Web search and document browsing contact
-            internet services when enabled. Model downloads contact their public
-            hosts. There is no chat cloud sync.
-          </p>
-        </details>
-        <details>
-          <summary>Do I need Python, LM Studio, or ComfyUI?</summary>
-          <p>
-            The app manages its inference runtimes. Those tools are not
-            required. Your coding projects can still need their own compilers,
-            language runtimes, or dependencies.
-          </p>
-        </details>
-        <details>
-          <summary>Can every model in the library run?</summary>
-          <p>
-            No. Discovery includes models that need an unsupported architecture
-            or pipeline. The app shows a reason when a model cannot run.
-            Hardware estimates do not guarantee speed, coding quality, or
-            character consistency.
-          </p>
-        </details>
-        <details>
-          <summary>How reliable is video generation?</summary>
-          <p>
-            Video generation is experimental. Longer clips can drift or lose the
-            subject, even with a trained character. Review each result; exact
-            face and body consistency is not guaranteed.
-          </p>
-        </details>
-      </section>
-      <section
-        id="download"
-        class="download wrap"
-        aria-labelledby="download-title"
-      >
+        <div class="get">
+          <a class="download" id="hero-repository" href="https://github.com/SEStarkman/cracked-code">Download</a>
+          <span class="dest">github.com/SEStarkman/cracked-code</span>
+          <dl class="facts">
+            <dt>Version</dt><dd>0.15.0, Nov 29, 2026</dd>
+            <dt>Runs on</dt><dd>macOS, Windows, Linux</dd>
+            <dt>Memory</dt><dd>8 GB or more</dd>
+            <dt>License</dt><dd>MIT</dd>
+          </dl>
+        </div>
+      </div>
+
+      <figure>
+        <picture>
+          <source media="(max-width: 600px)" srcset="img/home-phone.jpg" width="950" height="1000" />
+          <img src="img/home.jpg" width="2160" height="1350" alt="crackedcode on first launch: the Model Library lists the most downloaded coding models on the left, and a new chat on the right has the model picker open with four downloaded models, from Qwen3 0.6B to Qwen3.6 27B" />
+        </picture>
+        <figcaption>A new session. The most downloaded coding models are on the left. Pick any downloaded model for the chat on the right.</figcaption>
+      </figure>
+
+      <div class="split">
+        <section id="install">
+          <h2>Install</h2>
+          <p>The install command checks for Git, Python 3, Node.js 24.18 or later and the <a href="https://github.com/SEStarkman/cracked-code/blob/main/docs/releases.md#build-tools">build tools for your system</a>, then clones the repository, builds the editor and starts it. The first build takes a while. <a href="https://github.com/SEStarkman/cracked-code/blob/main/website/install.sh">Read the script</a> before you run it, or run the same steps yourself:</p>
+          <div class="command">
+            <pre id="install-manual">git clone https://github.com/SEStarkman/cracked-code.git
+cd cracked-code
+npm run desktop:install
+npm run desktop</pre>
+            <button class="copy" type="button" data-copy="#install-manual" aria-label="Copy manual install commands">
+              <svg aria-hidden="true"><use href="#icon-copy" /></svg>
+            </button>
+          </div>
+          <p class="after">Then open <strong>Model Library</strong>, choose <strong>Discover</strong> and <strong>Coding</strong>, pick a model and choose <strong>Set up model</strong>. On Ubuntu 24.04, run <code>sudo sh scripts/install-linux-sandbox.sh</code> once from the clone before installing.</p>
+        </section>
+
+        <section id="requirements">
+          <h2>Requirements</h2>
+          <p>The editor and coding agent run on any of these with 8 GB of memory or more.</p>
+          <table class="stack">
+            <tbody>
+              <tr><th>macOS</th><td>14 or later, Intel or Apple silicon</td></tr>
+              <tr><th>Windows</th><td>10 or later, x64 or arm64</td></tr>
+              <tr><th>Linux</th><td>x64 or arm64, a glibc desktop distribution such as Ubuntu 24.04</td></tr>
+              <tr><th>Disk</th><td>20 GB free to build, plus room for models</td></tr>
+            </tbody>
+          </table>
+          <h3>Which models fit</h3>
+          <p>A laptop is enough. Less memory means smaller models, not no models. The Model Library estimates memory for each model before you download it.</p>
+          <table class="stack">
+            <thead><tr><th>Memory</th><th>Coding models that fit</th></tr></thead>
+            <tbody>
+              <tr><th>8 GB</th><td>Up to about 4B parameters, like Qwen3 4B</td></tr>
+              <tr><th>16 GB</th><td>Up to about 14B at 4-bit, or 2-bit builds of Inkling 2 Mini</td></tr>
+              <tr><th>32 GB</th><td>Inkling 2 Mini, Qwen3.6 27B and other 27B models at 4-bit</td></tr>
+              <tr><th>64 GB or more</th><td>27B models at 8-bit and larger mixture-of-experts models</td></tr>
+            </tbody>
+          </table>
+          <p class="small">Image and video generation need Apple silicon and macOS 26 for now: about 24 GB of memory for images, 64 GB for video.</p>
+        </section>
+      </div>
+
+      <div class="media">
+        <figure>
+          <img src="img/create-gen.jpg" width="1472" height="1478" loading="lazy" alt="The Create screen with the prompt: A lighthouse on a rocky coast at dusk, waves breaking on the rocks, warm light in the lantern room, detailed photograph. Next to it is the generated image of a white lighthouse lit up on dark rocks with waves breaking." />
+          <figcaption>The prompt on the left, and the image FLUX.2 Klein 4B made from it on a Mac Studio in 22 seconds.</figcaption>
+        </figure>
         <div>
-          <h2 id="download-title">Install crackedcode</h2>
-          <p>Installation, releases, and source code on GitHub.</p>
+          <h2>Images and video</h2>
+          <p class="muted">Create sits next to the editor. Describe what you want, add reference images, and keep the results in the same workspace. Image generation uses FLUX.2 Klein 4B and video uses LTX-2.3, both on Apple silicon.</p>
+          <h2 class="gap">Privacy</h2>
+          <p class="muted">Your chats, project files, models and generated media stay on your computer. There is no account and no chat sync. The app goes online to download models and runtimes, to check GitHub for updates once a day, and for web search when you turn it on.</p>
         </div>
-        <div class="download-action">
-          <a
-            class="button primary"
-            href="https://github.com/SEStarkman/cracked-code#install"
-            >Installation instructions <span aria-hidden="true">↗</span></a
-          >
-          <a href="https://github.com/SEStarkman/cracked-code/releases"
-            >Releases</a
-          >
-        </div>
+      </div>
+
+      <section>
+        <h2>What's new</h2>
+        <p class="muted"><a href="https://github.com/SEStarkman/cracked-code/releases/tag/v0.15.0">0.15.0</a>, released Nov 29, 2026. crackedcode now builds from source on macOS, Windows and Linux, and updates the same way: when a new release is out, choose <strong>Install and restart</strong> to build it locally. Chats, models and working copies stay in place.</p>
+        <p><a href="https://github.com/SEStarkman/cracked-code/releases">All releases</a></p>
+      </section>
+
+      <section class="questions">
+        <h2>Questions</h2>
+        <h3>Do I need Python, LM Studio or ComfyUI?</h3>
+        <p>No. crackedcode manages its own inference runtimes. Python 3 is only needed to build the editor, and your projects may still need their own compilers and dependencies.</p>
+        <h3>Will every model in the library run?</h3>
+        <p>No. Discover lists models whose architecture or pipeline isn't supported yet, and the app says why when one can't run. Memory figures are estimates, not a promise of speed or quality.</p>
+        <h3>How good is video?</h3>
+        <p>Experimental. Longer clips can drift or lose the subject, so check each result.</p>
       </section>
     </main>
-    <footer class="wrap">
-      <a class="wordmark" href="#">crackedcode</a
-      ><span>Built by Stark Labs</span
-      ><a href="#requirements">Requirements &amp; privacy</a>
+
+    <footer class="site-footer">
+      <div class="wrap">
+        <span>crackedcode is <a href="https://github.com/SEStarkman/cracked-code/blob/main/LICENSE">MIT licensed</a>.</span>
+        <a href="https://github.com/SEStarkman/cracked-code/issues">Report an issue</a>
+        <a href="https://github.com/SEStarkman/cracked-code/blob/main/CONTRIBUTING.md">Contributing</a>
+        <a href="https://github.com/SEStarkman/cracked-code/blob/main/SECURITY.md">Security policy</a>
+        <a href="https://github.com/SEStarkman/cracked-code/blob/main/THIRD_PARTY_NOTICES.md">Third-party notices</a>
+        <span class="end">Stark Labs</span>
+      </div>
     </footer>
+    <p class="sr-only" id="copy-status" role="status" aria-live="polite"></p>
   </body>
 </html>
