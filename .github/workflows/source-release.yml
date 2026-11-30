@@ -32,6 +32,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           version=$(node -p "require('./package.json').version")
+          node -e "const v=process.argv[1]; if ([require('./workbench/package.json').version,require('./ci/desktop-release.json').version,require('./package-lock.json').version].some(x=>x!==v)) process.exit(1)" "$version"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             previous=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0)).version")
@@ -79,6 +80,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      checks: read
     steps:
       - name: Publish the tested source revision
         env:
@@ -86,8 +88,18 @@ jobs:
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ needs.version.outputs.version }}
         run: |
-          if gh release view "v$VERSION" >/dev/null 2>&1; then
-            test "$(gh release view "v$VERSION" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          set -euo pipefail
+          checks=$(gh api "repos/$GH_REPO/commits/$GITHUB_SHA/check-runs")
+          for name in source secrets; do
+            jq -e --arg job "$name" 'any(.check_runs[]; .name == $job and .app.slug == "github-actions" and .conclusion == "success")' <<< "$checks" >/dev/null
+          done
+          tag="v$VERSION"
+          existing=$(git ls-remote --tags "https://github.com/$GH_REPO.git" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "Release tag already points to another commit"; exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
           else
-            gh release create "v$VERSION" --target "$GITHUB_SHA" --title "crackedcode $VERSION" --generate-notes
+            gh release create "$tag" --target "$GITHUB_SHA" --title "crackedcode $VERSION" --generate-notes
           fi

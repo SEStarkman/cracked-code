@@ -33,11 +33,18 @@ export async function configureEditor(src) {
   // packaging task unconditionally prepares a shim for that absent extension.
   const tasks = path.join(src, "build/gulpfile.vscode.ts");
   const text = await fs.readFile(tasks, "utf8");
-  const shim =
-    ",\n\t\t\tprepareCopilotRipgrepShimTask(platform, arch, destinationFolderName)";
-  if (text.split(shim).length !== 2)
-    throw Error("Review the Code - OSS packaging task against the source pin.");
-  await fs.writeFile(tasks, text.replace(shim, ""));
+  let patched = text;
+  for (const task of [
+    ",\n\t\t\tprepareCopilotRipgrepShimTask(platform, arch, destinationFolderName)",
+    "\n\t\t\tcompileCopilotExtensionBuildTask,",
+  ]) {
+    if (patched.split(task).length !== 2)
+      throw Error(
+        "Review the optional Copilot tasks against the Code - OSS source pin.",
+      );
+    patched = patched.replace(task, "");
+  }
+  await fs.writeFile(tasks, patched);
   await fs.copyFile(
     "workbench/icon.icns",
     path.join(src, "resources/darwin/code.icns"),
@@ -93,6 +100,7 @@ export async function finishWorkbench(root, work, config) {
       : path.join(dir, "resources");
   const appRoot = path.join(resources, "app");
   for (const name of [
+    "copilot",
     "github-authentication",
     "microsoft-authentication",
     "github",

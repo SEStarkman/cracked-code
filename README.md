@@ -13,7 +13,7 @@ npm run desktop:install
 npm run desktop
 ```
 
-The first install compiles crackedcode and Code - OSS and downloads pinned runtime dependencies. In **Model Library → Discover → Coding**, select a compatible GGUF model and choose **Download**. Models download separately. The desktop build targets macOS, Windows and Linux on x64 and arm64. MLX and native media generation require Apple silicon.
+The first install compiles crackedcode and Code - OSS and downloads pinned runtime dependencies. In **Model Library → Discover → Coding**, select a compatible GGUF model and choose **Set up model**. Models download separately. The desktop build targets macOS, Windows and Linux on x64 and arm64. MLX and native media generation require Apple silicon.
 
 ## Updates
 

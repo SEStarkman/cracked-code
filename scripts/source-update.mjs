@@ -1,3 +1,4 @@
+import { compareVersions } from "../server/release-check.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn, execFileSync } from "node:child_process";
@@ -39,6 +40,8 @@ if (mode === "--restart") {
     !/^[a-f0-9]{40}$/.test(commit)
   )
     throw Error("Invalid source release.");
+  if (compareVersions(version, installed.version) <= 0)
+    throw Error("The active installation is already up to date.");
   const scratch = await fs.mkdtemp(path.join(root, "update-"));
   try {
     const source = path.join(scratch, "source");

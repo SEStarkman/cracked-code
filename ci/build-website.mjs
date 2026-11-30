@@ -13,7 +13,6 @@ for (const f of [
   "style.css",
   "app.js",
   "icon.svg",
-  "release.json",
 ])
   await fs.copyFile("website/" + f, path.join(out, f));
 // Fixed asset names need a new cache key for every deployed source revision.

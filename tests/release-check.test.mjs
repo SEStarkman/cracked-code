@@ -1,3 +1,7 @@
+import fs from "node:fs/promises";
+import path from "node:path";
+import { execFileSync, spawnSync } from "node:child_process";
+import { pathToFileURL } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -54,10 +58,7 @@ test("new qualified release notifies once, survives restart state and manual che
   assert.equal(f.events[0][0], "available");
   assert.equal(f.events[0][1].version, "0.13.0");
   assert.equal(f.calls[0][0], releaseFeed);
-  assert.equal(
-    f.events[0][1].commit,
-    release().target_commitish,
-  );
+  assert.equal(f.events[0][1].commit, release().target_commitish);
   assert.equal(f.events[0][1].releasePage, release().html_url);
   await f.checker.check();
   assert.equal(f.calls.length, 1);
@@ -94,7 +95,8 @@ test("malformed, prerelease, incomplete and redirected links cannot become updat
     { draft: true },
     { prerelease: true },
     { html_url: "https://example.com/latest" },
-    { target_commitish: "main" }, { target_commitish: null },
+    { target_commitish: "main" },
+    { target_commitish: null },
   ]) {
     assert.throws(() => qualifiedRelease({ ...release(), ...patch }));
     const f = fixture({
@@ -166,4 +168,75 @@ test("oversized metadata is rejected and unsupported platforms never contact the
   await unsupported.checker.check(true);
   assert.equal(unsupported.calls.length, 0);
   assert.deepEqual(unsupported.events, [["unsupported"]]);
+});
+
+test("source updater builds only the selected tag, outside the original checkout, and preserves the running install on failure", async (t) => {
+  const root = await fs.mkdtemp(path.resolve(".tmp", "source-update-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const repo = path.join(root, "fixture"),
+    home = path.join(root, "install");
+  await fs.mkdir(path.join(repo, "scripts"), { recursive: true });
+  await fs.mkdir(home);
+  const git = (...args) =>
+    execFileSync("git", ["-C", repo, ...args], { encoding: "utf8" });
+  git("init", "--quiet");
+  await fs.writeFile(
+    path.join(repo, "package.json"),
+    JSON.stringify({ version: "1.2.0" }),
+  );
+  await fs.writeFile(
+    path.join(repo, "scripts/source-install.mjs"),
+    `import fs from 'node:fs';import path from 'node:path';if(process.env.FAIL_BUILD)process.exit(2);fs.writeFileSync(path.join(process.env.CRACKEDCODE_SOURCE_HOME,'built'),process.cwd());`,
+  );
+  git("add", ".");
+  git(
+    "-c",
+    "user.name=fixture",
+    "-c",
+    "user.email=fixture@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-qm",
+    "fixture",
+  );
+  const commit = git("rev-parse", "HEAD").trim();
+  git("tag", "v1.2.0");
+  const receipt = JSON.stringify({
+    version: "1.1.0",
+    node: process.execPath,
+    npm: process.env.npm_execpath || "",
+    dir: home,
+  });
+  await fs.writeFile(path.join(home, "current.json"), receipt);
+  await fs.writeFile(path.join(repo, "package.json"), "uncommitted local edit");
+  const env = {
+    ...process.env,
+    CRACKEDCODE_SOURCE_HOME: home,
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "url." + pathToFileURL(repo).href + ".insteadOf",
+    GIT_CONFIG_VALUE_0: "https://github.com/SEStarkman/cracked-code.git",
+  };
+  const update = (sha, extra = {}) =>
+    spawnSync(
+      process.execPath,
+      [path.resolve("scripts/source-update.mjs"), "--install", "1.2.0", sha],
+      { env: { ...env, ...extra }, encoding: "utf8" },
+    );
+  assert.match(update("b".repeat(40)).stderr, /does not match/);
+  assert.notEqual(update(commit, { FAIL_BUILD: "1" }).status, 0);
+  assert.equal(
+    await fs.readFile(path.join(home, "current.json"), "utf8"),
+    receipt,
+  );
+  assert.deepEqual(await fs.readdir(home), ["current.json"]);
+  const success = update(commit);
+  assert.equal(success.status, 0, success.stderr);
+  const built = await fs.readFile(path.join(home, "built"), "utf8");
+  assert.match(path.relative(home, built), /^update-/);
+  assert.equal(
+    await fs.readFile(path.join(repo, "package.json"), "utf8"),
+    "uncommitted local edit",
+  );
+  assert.deepEqual((await fs.readdir(home)).sort(), ["built", "current.json"]);
 });

@@ -421,7 +421,7 @@ export async function libraryPlan(input) {
   }
   files = files.map((f) => ({ ...f, url: urlFor(repo, revision, f.filename) }));
   const size = files.reduce((s, f) => s + f.size, 0),
-    assessment = assessHardware(hardwareInfo(), size);
+    assessment = assessHardware(hardwareInfo(), size, format);
   await fs.mkdir(modelsDir, { recursive: true });
   const disk = await diskInfo(modelsDir);
   const id = hash(
@@ -549,7 +549,7 @@ export async function libraryInstall(id) {
   if (running.size >= 2)
     throw Error("Pause a download before starting another");
   if (!raw) {
-    const assessment = assessHardware(hardwareInfo(), plan.size);
+    const assessment = assessHardware(hardwareInfo(), plan.size, plan.format);
     if (!assessment.compatible) throw Error(assessment.unavailable);
   }
   const target = raw

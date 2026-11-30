@@ -11,7 +11,7 @@ import { completion } from "./completion.mjs";
 import { state, persist, id, sessionById } from "./state.mjs";
 import { loadModel } from "./models.mjs";
 import { readFile } from "./workspace.mjs";
-import { definitions, executeTool } from "./tools.mjs";
+import { definitions, executeTool, commandSandboxAvailable } from "./tools.mjs";
 export let currentRun = null;
 export function cancelRun() {
   currentRun?.abort.abort();
@@ -67,7 +67,7 @@ export async function runAgent(
         approvals.set(approvalId, resolve);
       }),
   };
-  run.allowCommands =
+  run.allowCommands = commandSandboxAvailable &&
     !/\b(?:(?:do not|don't|never)\s+(?:run|execute)\s+(?:any\s+)?(?:commands?|tests?|shell)|no\s+commands?)\b/i.test(
       (resumeTaskId
         ? session.tasks.find((t) => t.id === resumeTaskId)?.objective + "\n"
@@ -171,7 +171,7 @@ export async function runAgent(
     const systemBase =
       system.content +
       (!run.allowCommands
-        ? "\nThe user disabled commands. Do not request tests or command execution. Read back reviewed changes and report verification as not run."
+        ? "\nCommand execution is unavailable for this run. Do not request tests or command execution. Read back reviewed changes and report verification as not run."
         : "");
     let verificationHints = 0;
     const allHistory = session.messages.filter(

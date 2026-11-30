@@ -1,6 +1,6 @@
 # Maintainer tools
 
-GitHub Actions checks pull requests and pushes to `main`. The desktop app checks GitHub Releases for new versions. See the [Mac release instructions](../docs/releases.md) for signing and publication.
+GitHub Actions checks pull requests and pushes to `main`. The desktop app checks GitHub Releases for new versions. See the [desktop release instructions](../docs/releases.md) for source builds and publication.
 
 ## Website
 
