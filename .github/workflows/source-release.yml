@@ -75,10 +75,12 @@ jobs:
       - if: runner.os == 'Linux'
         run: xvfb-run -a npm run desktop:install
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CRACKEDCODE_QUALIFY_CODING: "1"
       - if: runner.os != 'Linux'
         run: npm run desktop:install
         env:
+          GITHUB_TOKEN: ${{ github.token }}
           CRACKEDCODE_QUALIFY_CODING: "1"
   publish:
     needs: [version, native]

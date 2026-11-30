@@ -11,11 +11,12 @@ import {
   profileArgs,
 } from "./source-paths.mjs";
 
-const [mode, version, commit] = process.argv.slice(2);
+const [mode, value, argument] = process.argv.slice(2);
 const root = installRoot();
 const installed = await readInstalled(root);
 if (mode === "--restart") {
-  const pid = Number(version);
+  const pid = Number(value);
+  const profile = argument;
   if (!Number.isSafeInteger(pid) || pid <= 1) throw Error("Invalid editor PID");
   const deadline = Date.now() + 120000;
   for (;;) {
@@ -28,12 +29,21 @@ if (mode === "--restart") {
     if (Date.now() > deadline) process.exit(0);
     await sleep(500);
   }
-  const child = spawn(binary(installed.dir), await profileArgs(), {
+  const args = await profileArgs();
+  if (profile) {
+    if (!path.isAbsolute(profile)) throw Error("Invalid restart profile.");
+    const flag = args.indexOf("--user-data-dir");
+    if (flag < 0) args.push("--user-data-dir", profile);
+    else args[flag + 1] = profile;
+  }
+  const child = spawn(binary(installed.dir), args, {
     stdio: "ignore",
     detached: true,
   });
   child.unref();
 } else {
+  const version = value,
+    commit = argument;
   if (
     mode !== "--install" ||
     !/^\d+\.\d+\.\d+$/.test(version) ||
