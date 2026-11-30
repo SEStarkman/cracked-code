@@ -39,22 +39,19 @@ export async function ggufContextConfig(file) {
   } finally {
     await h.close();
   }
+  return ggufMetadata(b.subarray(0, n));
+}
+export function ggufMetadata(b, architectureOnly = false) {
   let at = 0,
     values = {};
   const take = (n) => {
-      if (
-        !Number.isSafeInteger(n) ||
-        n < 0 ||
-        at + n > b.length ||
-        at + n > nRead
-      )
+      if (!Number.isSafeInteger(n) || n < 0 || at + n > b.length)
         throw Error("Metadata limit");
       const v = b.subarray(at, at + n);
       at += n;
       return v;
     },
-    nRead = n;
-  const u32 = () => take(4).readUInt32LE(),
+    u32 = () => take(4).readUInt32LE(),
     u64 = () => Number(take(8).readBigUInt64LE()),
     str = () => take(u64()).toString("utf8");
   const val = (t, keep = false, depth = 0) => {
@@ -107,10 +104,15 @@ export async function ggufContextConfig(file) {
       const key = str(),
         type = u32(),
         keep =
+          key === "general.architecture" ||
           /\.(?:context_length|block_count|embedding_length|head_count|head_count_kv)$/.test(
             key,
           ),
         v = val(type, keep);
+      if (key === "general.architecture" && typeof v === "string") {
+        values.architecture = v;
+        if (architectureOnly) return values;
+      }
       if (keep && Number.isFinite(v)) values[key.split(".").at(-1)] = v;
     }
   } catch {}

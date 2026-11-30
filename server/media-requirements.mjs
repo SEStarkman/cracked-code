@@ -90,7 +90,7 @@ export function mediaRequirements(
         "memory",
         "Memory",
         "unknown",
-        "Accept the publisher’s license on Hugging Face. This version downloads public models; gated downloads are not available.",
+        "Connect a Hugging Face read token with access to this model, then retry setup.",
       ),
     ];
   if (compat.pipeline) {
@@ -113,31 +113,39 @@ export function mediaRequirements(
         `≈ ${(((compat.downloadBytes ?? size) + (compat.setupBytes || 0)) / 1024 ** 3 + 1).toFixed(1)} GB additional space including downloads, media tools and 1 GB working space; ${(env.diskBytes / 1024 ** 3).toFixed(1)} GB free`,
       ),
     );
-    requirements.push(
-      row(
-        "engine",
-        "Generation engine",
-        engineAvailable === false
-          ? "blocked"
-          : engineReady === undefined
-            ? "unknown"
-            : engineReady
-              ? "met"
-              : "missing",
-        setupError ||
-          (compat.pipeline === "ltx"
+    const engine = row(
+      "engine",
+      "Generation engine",
+      engineAvailable === false
+        ? "blocked"
+        : engineReady === undefined
+          ? "unknown"
+          : engineReady
+            ? "met"
+            : "missing",
+      setupError ||
+        (compat.pipeline === "qwen-image-21"
+          ? "Qwen-Image-2.1 · bundled Metal engine"
+          : compat.pipeline === "ltx"
             ? "Managed Python, MLX video libraries and decoder"
             : "Bundled native Metal image engine"),
-      ),
     );
+    if (platform && engineAvailable === false) engine.repairApp = true;
+    requirements.push(engine);
     requirements.push(
       row(
         "models",
         "Model files",
         installed ? "met" : "missing",
-        `${files} verified files including the required text encoder, decoder and tokenizer components`,
+        compat.pipeline === "qwen-image-21"
+          ? "Diffusion weights, Qwen3-VL text encoder and Qwen-Image-2.1 decoder"
+          : files === 1
+            ? "Complete checkpoint with the text encoder and decoder"
+            : `${files} verified files including required companion weights`,
       ),
     );
+  } else if (compat.alternativeId) {
+    requirements.push(row("edition", "Model format", "missing", compat.reason));
   } else {
     requirements.push(
       row("engine", "Generation engine", "blocked", compat.reason),
@@ -155,7 +163,7 @@ export function mediaRequirements(
         "dependencies",
         "Installable requirements",
         "blocked",
-        "No verified installer for this engine in this version. Use a supported model below.",
+        "Download the repository files and open the publisher’s instructions to use its engine.",
       ),
     );
   }

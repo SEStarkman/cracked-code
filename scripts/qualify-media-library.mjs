@@ -281,7 +281,7 @@ try {
       )?.size || 0) > 1048576,
   );
   await lib
-    .getByRole("button", { name: "Downloads", exact: false })
+    .getByRole("button", { name: "Transfers", exact: false })
     .first()
     .click();
   const row = lib.locator(".library-item").filter({
@@ -295,7 +295,7 @@ try {
   await launch();
   await library();
   await lib
-    .getByRole("button", { name: "Downloads", exact: false })
+    .getByRole("button", { name: "Transfers", exact: false })
     .first()
     .click();
   await lib
@@ -324,7 +324,7 @@ try {
     .click();
   await pack(video.id, (p) => p?.installed, cold ? 1800000 : 180000);
   report.checks.liveVideoDiscoveryAndVerifiedDependencies = true;
-  await lib.getByRole("button", { name: "Installed", exact: true }).click();
+  await lib.getByRole("button", { name: "My models", exact: true }).click();
   await libraryCategory(lib, "image");
   const imageRow = lib.locator(".library-item").filter({
     has: lib.getByText(/FLUX.2-klein-4B-GGUF · flux-2-klein-4b-Q4_0.gguf/),

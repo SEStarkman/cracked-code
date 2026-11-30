@@ -6,6 +6,7 @@ import os from "node:os";
 import {
   ggufTensorLayout,
   kleinLayoutSupported,
+  imageGGUFFamily,
   ltxConfigSupported,
   mediaPack,
   mediaCompatibility,
@@ -58,6 +59,15 @@ test("media compatibility checks actual GGUF tensors and bounds, not the model n
   assert.ok(
     kleinLayoutSupported(ggufTensorLayout(header(signatures.klein.tensors))),
   );
+  const prefixed = Object.fromEntries(
+    Object.entries(signatures.klein.tensors).map(([k, v]) => [
+      "model.diffusion_model." + k,
+      v,
+    ]),
+  );
+  assert.equal(imageGGUFFamily(prefixed), "klein");
+  delete prefixed[Object.keys(prefixed)[0]];
+  assert.equal(imageGGUFFamily(prefixed), null);
   const wrong = structuredClone(signatures.klein.tensors);
   wrong[Object.keys(wrong)[0]][0]++;
   assert.equal(kleinLayoutSupported(ggufTensorLayout(header(wrong))), false);
@@ -328,4 +338,40 @@ test("media repair budgets only missing weights plus managed tools and working s
     }).status,
     "disk",
   );
+});
+
+test("Qwen discovery requires all pinned components and retains one install across Hub revisions", async () => {
+  const { mediaRecipes, catalogMediaVariant } =
+    await import("../server/media-pipelines.mjs");
+  const pack = mediaRecipes.find((p) => p.id === "qwen-image-21");
+  const siblings = [
+    ...pack.files.filter((f) => f.repo === pack.repo),
+    pack.sourceWeights,
+  ].map((f) => ({
+    rfilename: f.filename,
+    lfs: { size: f.size, sha256: f.sha256 },
+  }));
+  const v = catalogMediaVariant(pack, pack.repo, siblings);
+  assert.equal(v.pack.id, pack.id);
+  assert.equal(v.pack.pipeline, pack.id);
+  assert.deepEqual(pack.files.map((f) => f.role).sort(), [
+    "diffusion",
+    "llm",
+    "vae",
+  ]);
+  assert.equal(
+    pack.size,
+    pack.files.reduce((n, f) => n + f.size, 0),
+  );
+  assert.equal(catalogMediaVariant(pack, pack.upstreamRepo, siblings), null);
+  assert.equal(catalogMediaVariant(pack, pack.repo, siblings.slice(1)), null);
+  const conversion = pack.files.find((f) => f.role === "diffusion");
+  assert.equal(
+    catalogMediaVariant(pack, conversion.repo, [
+      { rfilename: conversion.filename, lfs: conversion },
+    ]).pack.id,
+    pack.id,
+  );
+  siblings[1].lfs.sha256 = "0".repeat(64);
+  assert.equal(catalogMediaVariant(pack, pack.repo, siblings), null);
 });

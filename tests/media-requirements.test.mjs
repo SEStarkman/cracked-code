@@ -63,5 +63,16 @@ test("an unavailable bundled engine is blocked rather than offering a package in
     env,
     { engineReady: false, engineAvailable: false, files: 3, size: 1024 },
   );
-  assert.equal(r.find((r) => r.id === "engine").status, "blocked");
+  const engine = r.find((r) => r.id === "engine");
+  assert.equal(engine.status, "blocked");
+  assert.equal(engine.repairApp, true);
+  const otherPlatform = mediaRequirements(
+    { pipeline: "qwen-image-21", memoryGB: 24, budgetGB: 50 },
+    { ...env, hardware: { ...env.hardware, arch: "x64" } },
+    { engineAvailable: false, files: 3, size: 1024 },
+  );
+  assert.equal(
+    otherPlatform.find((r) => r.id === "engine").repairApp,
+    undefined,
+  );
 });

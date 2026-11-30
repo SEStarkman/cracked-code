@@ -230,8 +230,9 @@ export async function nativeMediaInstall(packId) {
       if (rejected) throw rejected.reason;
       s.status = "complete";
     } catch (e) {
-      s.status = failure ? "error" : "paused";
-      s.error = failure ? e.message : undefined;
+      const paused = controller.signal.aborted && !failure;
+      s.status = paused ? "paused" : "error";
+      s.error = paused ? undefined : e.message;
     } finally {
       await release();
       downloads.delete(p.id);
@@ -325,16 +326,22 @@ export function nativeMediaPlan(input, hardware = {memoryGB:os.totalmem()/1024**
   const shots=[];
   const frames=a.frames===undefined?seconds*24+1:integer(a.frames,9,1441,"frames");
   if(input.kind === "video" && (frames-1)%8)throw Error("Video frames must be 8n+1");
+  const imageModel = input.imageModel || "klein";
+  const family = nativeCatalog.find(p => p.id === imageModel)?.pipeline || imageModel;
+  const checkpoint = ["sd15","sdxl"].includes(family);
+  if (checkpoint && refs.length > 1) throw Error("Choose one reference image for this Stable Diffusion checkpoint.");
+  const imageSteps = family === "qwen-image-21" ? 30 : checkpoint ? 25 : 4;
   const steps =
     a.steps === undefined
       ? input.kind === "image"
-        ? 4
+        ? imageSteps
         : 8
       : integer(a.steps, 1, 40, "steps");
   return {
     kind: input.kind,
-    model: input.kind === "image" ? "klein" : "ltx",
-    imageModel: input.imageModel || "klein",
+    model: input.kind === "image" ? imageModel : input.videoModel || "ltx",
+    imageModel,
+    imageSteps,
     videoModel: input.videoModel || "ltx",
     prompt: input.prompt.trim(),
     references: refs,
@@ -354,21 +361,29 @@ export function nativeMediaPlan(input, hardware = {memoryGB:os.totalmem()/1024**
   };
 }
 export function nativeMediaArgs(plan, pack, paths, references, output) {
+  if (["sd15","sdxl"].includes(pack.id)) {
+    if (references.length > 1) throw Error("Choose one reference image for this checkpoint.");
+    return ["-m", paths.checkpoint, "-p", plan.imagePrompt || plan.prompt,
+      "-W",String(plan.width),"-H",String(plan.height),"--steps",String(plan.kind === "video" ? plan.imageSteps : plan.steps),
+      "-s",String(plan.seed),"--cfg-scale","7","--sampling-method","euler","-o",output,
+      ...(references.length ? ["-i",references[0],"--strength","0.65"] : [])];
+  }
+  const image = pack.id === "klein" || pack.id === "qwen-image-21";
   const args = [
     "--diffusion-model",
     pack.id === "klein" && plan.adapter ? plan.adapter.modelPath : paths.diffusion,
     "--vae",
     paths.vae,
-    pack.id === "klein" ? "--llm" : "--t5xxl",
-    pack.id === "klein" ? paths.llm : paths.t5xxl,
+    image ? "--llm" : "--t5xxl",
+    image ? paths.llm : paths.t5xxl,
     "-p",
-    pack.id === "klein" ? plan.imagePrompt || plan.prompt : plan.prompt,
+    image ? plan.imagePrompt || plan.prompt : plan.prompt,
     "-W",
     String(plan.width),
     "-H",
     String(plan.height),
     "--steps",
-    String(pack.id === "klein" && plan.kind === "video" ? plan.imageSteps || 4 : plan.steps),
+    String(image && plan.kind === "video" ? plan.imageSteps || 4 : plan.steps),
     "-s",
     String(plan.seed),
     "--cfg-scale",
@@ -378,7 +393,10 @@ export function nativeMediaArgs(plan, pack, paths, references, output) {
     "-o",
     output,
   ];
-  if (pack.id === "klein") {
+  if (image) {
+    // The bundled Metal backend crashes in the INT8 Qwen3-VL prompt encoder.
+    // Keep diffusion and decoding on Metal and place just the encoder on CPU.
+    if (pack.id === "qwen-image-21") args.push("--backend", "te=cpu");
     if (plan.adapter) args.push("--lora-model-dir", plan.adapter.dir);
     args.push("--offload-to-cpu");
     for (const r of references) args.push("-r", r);
@@ -525,6 +543,7 @@ export async function nativeMediaCharacter(input) {
 export async function nativeMediaGenerate(input) {
   const selection=await read(path.join(root,"selection.json"),{image:"klein",video:"ltx"});
   input={imageModel:selection.image,videoModel:selection.video,...input};
+  await syncMediaPacks();
   const plan = nativeMediaPlan(input,input.kind === "video"?await videoHardware():undefined);
   if (plan.characterId) {
     const c = (await read(path.join(root, "characters.json"), [])).find(
@@ -551,9 +570,9 @@ export async function nativeMediaGenerate(input) {
     if (!(await characterRuntimeReady())) throw Error("Download character training tools for longer videos first");
   }
   const status = await nativeMediaStatus();
-  for(const [pipeline,selection] of [["klein",plan.imageModel],["ltx",plan.videoModel]]) {
-    const pack=nativeCatalog.find(p=>p.id===selection);
-    if(!pack||(pack.pipeline||pack.id)!==pipeline)throw Error("Select an installed matching generation model");
+  for (const [kind, selection] of [["image", plan.imageModel], ["video", plan.videoModel]]) {
+    if (!nativeCatalog.some(p => p.kind === kind && p.id === selection && !p.hidden))
+      throw Error("Select an installed matching generation model");
   }
   if(plan.adapter&&plan.imageModel!=="klein")throw Error("Trained characters require their original image base; select FLUX.2 Klein 4B");
   if (!status.available)
@@ -614,19 +633,20 @@ async function run(job, references) {
     job.status = "running";
     await commitJob(job);
     async function stage(packId, refs, output, overrides = {}) {
-      const actualId=packId==="klein"?job.imageModel||"klein":packId==="ltx"?job.videoModel||"ltx":packId;
       const stagePlan = {...job, ...overrides, videoModelRoot:path.join(root,"models",job.videoModel||"ltx")};
       const latest = await read(jobFile(job.id), null);
       if (job.cancelRequested || latest?.cancelRequested) {
         job.cancelRequested = true;
         throw Error("Cancelled");
       }
-      const pack = nativeCatalog.find((p) => p.id === actualId),
+      const pack = nativeCatalog.find((p) => p.id === packId),
+        pipeline = pack.pipeline || pack.id,
+        image = pack.kind === "image",
         paths = Object.fromEntries(
           pack.files.map((a) => [a.role, file(pack, a)]),
         );
       job.stage =
-        packId === "klein"
+        image
           ? job.kind === "video"
             ? "Composing first frame"
             : "Generating image"
@@ -634,17 +654,17 @@ async function run(job, references) {
       delete job.progress;
       await commitJob(job);
       if (job.cancelRequested) throw Error("Cancelled");
-      if(packId === "ltx" || (packId === "klein" && job.adapter?.engine === "mlx")) {
+      if(pipeline === "ltx" || (image && job.adapter?.engine === "mlx")) {
         const {generateCharacterImage,generateLocalVideo}=await import("./character-training.mjs");
-        const generate=packId === "ltx"?generateLocalVideo:generateCharacterImage;
+        const generate=pipeline === "ltx"?generateLocalVideo:generateCharacterImage;
         let started=Date.now(),phase;
         timer=setInterval(async()=>{try{if((await read(jobFile(job.id),null))?.cancelRequested){job.cancelRequested=true;active.child?.kill("SIGTERM");}}catch{}},500);
-        try {await generate(stagePlan,refs,output,{onChild:child=>{active.child=child;},onEvent:e=>{if(e.stage&&e.stage!==phase){phase=e.stage;started=Date.now();delete job.progress;}if(packId==="ltx"&&e.stage)job.stage=e.stage;for(const key of ["window","totalWindows","secondsGenerated"])if(e[key]!==undefined)job[key]=e[key];if(e.stage?.startsWith("Decoding"))delete job.progress;if(e.step){const remaining=Math.max(0,Math.round((Date.now()-started)/1000/e.step*(e.total-e.step)));job.progress={step:e.step,total:e.total,eta:Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0")};}}});}
+        try {await generate(stagePlan,refs,output,{onChild:child=>{active.child=child;},onEvent:e=>{if(e.stage&&e.stage!==phase){phase=e.stage;started=Date.now();delete job.progress;}if(pipeline==="ltx"&&e.stage)job.stage=e.stage;for(const key of ["window","totalWindows","secondsGenerated"])if(e[key]!==undefined)job[key]=e[key];if(e.stage?.startsWith("Decoding"))delete job.progress;if(e.step){const remaining=Math.max(0,Math.round((Date.now()-started)/1000/e.step*(e.total-e.step)));job.progress={step:e.step,total:e.total,eta:Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0")};}}});}
         finally{clearInterval(timer);active.child=null;}
       } else await new Promise((resolve, reject) => {
         const child = spawn(
           binary,
-          nativeMediaArgs(stagePlan, {...pack,id:pack.pipeline||pack.id}, paths, refs, output),
+          nativeMediaArgs(stagePlan, {...pack,id:pipeline}, paths, refs, output),
           {
             cwd: dir,
             env: { ...process.env, PATH: "/usr/bin:/bin" },
@@ -659,13 +679,13 @@ async function run(job, references) {
           if (count) applied = [Number(count[1]), Number(count[2])];
           const progress = nativeMediaProgress(
             tail,
-            packId === "klein" && job.kind === "video" ? job.imageSteps || 4 : job.steps,
+            image && job.kind === "video" ? job.imageSteps || 4 : job.steps,
           );
           if (progress) {
             job.progress = progress;
             if (progress.step === progress.total)
               job.stage =
-                packId === "wan" ? "Decoding video" : "Decoding image";
+                pipeline === "wan" ? "Decoding video" : "Decoding image";
           }
         };
         child.stdout.on("data", consume);
@@ -682,7 +702,7 @@ async function run(job, references) {
                   tail.replace(/\u001b\[[0-9;]*m/g, "").slice(-500),
               ),
             );
-          else if (packId === "klein" && job.adapter && (!applied || applied[0] !== job.adapter.tensors || applied[1] !== job.adapter.tensors)) reject(Error("The image engine did not apply every character weight"));
+          else if (image && job.adapter && (!applied || applied[0] !== job.adapter.tensors || applied[1] !== job.adapter.tensors)) reject(Error("The image engine did not apply every character weight"));
           else resolve();
         });
         timer = setInterval(async () => {
@@ -699,8 +719,8 @@ async function run(job, references) {
       const bytes = await fs.readFile(output);
       if (bytes.length < 128 || bytes.length > 256 * 1024 ** 2)
         throw Error("Native output has an invalid size");
-      const video = packId === "wan" || packId === "ltx";
-      const mp4 = packId === "ltx";
+      const video = pipeline === "wan" || pipeline === "ltx";
+      const mp4 = pipeline === "ltx";
       if (
         video
           ? mp4 ? bytes.subarray(4,8).toString() !== "ftyp" : !bytes.subarray(0, 4).equals(Buffer.from([26, 69, 223, 163]))
@@ -722,10 +742,10 @@ async function run(job, references) {
       for (const [index, shot] of job.shots.entries()) {
         job.shot = index + 1;
         job.totalShots = job.shots.length;
-        const keyframe = await stage("klein", references, path.join(dir, `frame-${index}.png`), {seed:job.seed + index});
+        const keyframe = await stage(job.imageModel, references, path.join(dir, `frame-${index}.png`), {seed:job.seed + index});
         firstFrame ||= keyframe;
         const shotFile = path.join(dir, `shot-${index}.mp4`);
-        await stage("ltx", [(await mediaAsset(keyframe.id)).path], shotFile, {frames:shot.frames,seed:job.seed + index});
+        await stage(job.videoModel, [(await mediaAsset(keyframe.id)).path], shotFile, {frames:shot.frames,seed:job.seed + index});
         sources.push({file:shotFile,frames:shot.frames - 1});
       }
       job.stage = "Assembling video";
@@ -737,7 +757,7 @@ async function run(job, references) {
       result = await saveAsset(await fs.readFile(movie),"mp4","video/mp4","generated");
     } else {
       if (job.kind === "video") {
-        firstFrame = await stage("klein",references,path.join(dir,"first-frame.png"));
+        firstFrame = await stage(job.imageModel,references,path.join(dir,"first-frame.png"));
         references = [(await mediaAsset(firstFrame.id)).path];
       }
       result = await stage(job.model,references,path.join(dir,job.kind === "video" ? "output.mp4" : "output.png"));

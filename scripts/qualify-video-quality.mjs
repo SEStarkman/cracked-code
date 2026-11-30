@@ -382,7 +382,7 @@ try {
   }
   assert.ok(modelLibrary);
   await modelLibrary
-    .getByRole("button", { name: "Installed", exact: true })
+    .getByRole("button", { name: "My models", exact: true })
     .click();
   const compact = modelLibrary
     .locator(".library-item")

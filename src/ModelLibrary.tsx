@@ -1,6 +1,7 @@
 import LibrarySelect from "./LibrarySelect";
 import { useEffect, useRef, useState } from "react";
 import {
+  UserRound,
   Search,
   RefreshCw,
   Download,
@@ -22,6 +23,21 @@ const bytes = (n: number) =>
     : `${Math.ceil(n / 1024 ** 2)} MB`;
 const host = (command: string, data: object = {}) =>
   window.crackedcodeWorkbench?.post({ command, ...data });
+function AccessActions({ repo }: { repo: string }) {
+  return (
+    <div className="library-actions">
+      <button onClick={() => host("library-account")}>
+        Connect Hugging Face
+      </button>
+      <button onClick={() => host("library-token-page")}>
+        Get a read token
+      </button>
+      <button onClick={() => host("library-source", { repo })}>
+        Request access
+      </button>
+    </div>
+  );
+}
 function MediaRequirements({ requirements }: { requirements: any[] }) {
   return (
     <dl className="library-requirements">
@@ -42,7 +58,14 @@ function MediaRequirements({ requirements }: { requirements: any[] }) {
               }
             </span>
           </dt>
-          <dd>{r.detail}</dd>
+          <dd>
+            {r.detail}
+            {r.repairApp && (
+              <button onClick={() => host("library-app-download")}>
+                <ExternalLink size={13} /> Get crackedcode for Mac
+              </button>
+            )}
+          </dd>
         </div>
       ))}
     </dl>
@@ -60,7 +83,12 @@ export default function ModelLibrary() {
     [offline, setOffline] = useState(false),
     [error, setError] = useState(""),
     [pending, setPending] = useState("");
-  const [task, setTask] = useState("coding");
+  const [task, setTask] = useState("all");
+  const [account, setAccount] = useState({ connected: false, session: 0 });
+  const [manifest, setManifest] = useState<any>(null);
+  const [selectedFile, setSelectedFile] = useState("");
+  const [setupNotice, setSetupNotice] = useState("");
+  const [blockedRepo, setBlockedRepo] = useState("");
   const [installedType, setInstalledType] = useState("all");
   const [mediaDetail, setMediaDetail] = useState<any>(null),
     [mediaVariant, setMediaVariant] = useState("");
@@ -94,6 +122,7 @@ export default function ModelLibrary() {
     setActive(m.active?.id || "");
     setLoading(m.loading || "");
     setJobs(j.jobs);
+    setAccount({ connected: j.connected, session: j.hubSession });
     setLegacy(m.downloads || []);
     setPacks(n.packs?.filter((p: any) => !p.hidden) || []);
   }
@@ -169,21 +198,22 @@ export default function ModelLibrary() {
               format,
               sort,
               fresh: refreshVersion ? "1" : "0",
-              fit,
+              fit: task === "all" ? "all" : fit,
               limit: String(limit),
             }),
         );
         if (id !== searchId.current) return;
         const entries = d.entries;
         if (
-          task === "coding" &&
-          fit === "all" &&
+          (task === "coding" || task === "all") &&
+          (task === "all" || fit === "all") &&
           /^[\w.-]+\/[\w.-]+$/.test(q) &&
           !entries.some((m: any) => m.repo === q)
         )
           entries.unshift({
             repo: q,
-            format: format === "MLX" ? "MLX" : "GGUF",
+            format:
+              task === "all" ? "Repository" : format === "MLX" ? "MLX" : "GGUF",
           });
         setResults(entries);
         setCoverage(d);
@@ -203,15 +233,27 @@ export default function ModelLibrary() {
       clearTimeout(timer);
       searchId.current++;
     };
-  }, [tab, query, task, format, sort, fit, limit, refreshVersion]);
+  }, [
+    tab,
+    query,
+    task,
+    format,
+    sort,
+    fit,
+    limit,
+    refreshVersion,
+    account.session,
+  ]);
   useEffect(() => setLimit(24), [query, task, format, sort, fit]);
   useEffect(() => {
     planId.current++;
     setRepo(null);
     setPlan(null);
     setMediaDetail(null);
+    setManifest(null);
+    setBlockedRepo("");
     setPending("");
-  }, [task]);
+  }, [task, account.session]);
   useEffect(() => {
     if (tab !== "discover" || offline) return;
     const t = setInterval(() => {
@@ -231,7 +273,47 @@ export default function ModelLibrary() {
       setPending("");
     }
   }
+  function files(entry: any) {
+    const id = ++planId.current;
+    setManifest(null);
+    setMediaDetail(null);
+    setRepo(null);
+    setSelectedFile("");
+    setBlockedRepo(entry.repo);
+    action("files", async () => {
+      const data = await post("/model-library/files", {
+        repo: entry.repo,
+        revision: entry.revision,
+      });
+      if (id === planId.current) {
+        setManifest(data);
+        document
+          .querySelector(".model-library .library-scroll")
+          ?.scrollTo(0, 0);
+      }
+    });
+  }
+  function setup(entry: any) {
+    setBlockedRepo(entry.repo);
+    action("setup", async () => {
+      const result = await post("/model-library/setup", {
+        repo: entry.repo,
+        revision: entry.revision,
+        format: entry.format,
+        task: entry.task,
+      });
+      setSetupNotice(
+        result.source !== entry.repo
+          ? entry.repo + " · Using conversion from " + result.source
+          : "",
+      );
+      setInstalledType("all");
+      setTab(result.installed ? "installed" : "downloads");
+    });
+  }
   async function details(entry: any) {
+    setManifest(null);
+    setBlockedRepo(entry.repo);
     if (entry.task === "image" || entry.task === "video") {
       const id = ++planId.current;
       setRepo(null);
@@ -303,7 +385,9 @@ export default function ModelLibrary() {
     if (repo.gated) {
       setPlan({
         compatible: false,
-        unavailable: "Access required on Hugging Face",
+        unavailable:
+          repo.access ||
+          "Connect Hugging Face with a read token that can access this repository.",
       });
       return;
     }
@@ -331,34 +415,37 @@ export default function ModelLibrary() {
         if (id === planId.current) setPending("");
       });
   }, [repo, variant, projector, kind]);
-  const shownJobs = jobs.filter(
-      () => installedType === "all" || installedType === "coding",
-    ),
-    shownLegacy = legacy.filter(
-      () => installedType === "all" || installedType === "coding",
-    );
+  const transfers = jobs.filter((j) => j.status !== "complete");
+  const legacyTransfers = legacy.filter((j) => j.status !== "complete");
+  const mediaTransfers = packs.filter(
+    (p) => p.download && p.download.status !== "complete" && !p.installed,
+  );
+  const transferCount =
+    transfers.length + legacyTransfers.length + mediaTransfers.length;
+  const savedFiles = jobs.filter(
+    (j) =>
+      j.format === "Files" &&
+      j.status === "complete" &&
+      installedType === "all" &&
+      (j.repo + " " + j.filename)
+        .toLowerCase()
+        .includes(installedQuery.toLowerCase()),
+  );
   const shownModels = models.filter(
     (m) =>
       (installedType === "all" || installedType === "coding") &&
       m.name.toLowerCase().includes(installedQuery.toLowerCase()),
   );
-  const transfers = jobs.filter((j) => j.status !== "complete"),
-    busy =
-      jobs.filter((j) =>
-        ["downloading", "verifying", "installing"].includes(j.status),
-      ).length +
-      packs.filter((p) =>
-        ["downloading", "verifying", "installing"].includes(p.download?.status),
-      ).length;
   const packRows = (installed: boolean | "downloads") => (
     <>
-      {packs
-        .filter((p) => installedType === "all" || p.kind === installedType)
-        .filter((p) =>
-          installed === "downloads"
-            ? !!p.download
-            : !!p.installed === installed,
-        )
+      {(installed === "downloads"
+        ? mediaTransfers
+        : packs.filter(
+            (p) =>
+              p.installed === installed &&
+              (installedType === "all" || p.kind === installedType),
+          )
+      )
         .filter(
           (p) =>
             tab !== "installed" ||
@@ -426,7 +513,7 @@ export default function ModelLibrary() {
                 </button>
               )}
             </div>
-            {p.download && (
+            {installed === "downloads" && p.download && (
               <small>
                 {p.download.runtime ? "Media tools · " : ""}
                 {p.download.status} · {bytes(p.download.bytes || 0)} /{" "}
@@ -454,17 +541,34 @@ export default function ModelLibrary() {
               aria-pressed={tab === t}
               onClick={() => {
                 setTab(t);
+                setSetupNotice("");
                 setError("");
               }}
             >
               {t === "installed"
-                ? "Installed"
+                ? "My models"
                 : t === "discover"
                   ? "Discover"
-                  : `Downloads${busy ? " (" + busy + ")" : ""}`}
+                  : `Transfers${transferCount ? " (" + transferCount + ")" : ""}`}
             </button>
           ))}
         </nav>
+        <button
+          className="library-icon"
+          title={
+            account.connected
+              ? "Manage Hugging Face account"
+              : "Connect Hugging Face"
+          }
+          aria-label={
+            account.connected
+              ? "Manage Hugging Face account"
+              : "Connect Hugging Face"
+          }
+          onClick={() => host("library-account")}
+        >
+          <UserRound size={14} />
+        </button>
         <button
           className="library-icon"
           aria-label="Refresh library"
@@ -478,53 +582,74 @@ export default function ModelLibrary() {
           <RefreshCw size={14} />
         </button>
       </header>
-      <nav className="library-types" aria-label="Model types">
-        {(tab === "discover"
-          ? ["coding", "image", "video"]
-          : ["all", "coding", "image", "video"]
-        ).map((type) => {
-          const Icon =
-            type === "image"
-              ? ImageIcon
-              : type === "video"
-                ? Film
-                : type === "coding"
-                  ? Code2
-                  : Layers;
-          return (
-            <button
-              key={type}
-              aria-pressed={
-                (tab === "discover" ? task : installedType) === type
-              }
-              onClick={() => {
-                setInstalledType(type);
-                if (type !== "all") {
-                  if (type !== task) {
-                    setResults([]);
-                    setFetched(0);
-                    setCoverage(null);
-                  }
-                  setTask(type);
+      {tab !== "downloads" && (
+        <nav className="library-types" aria-label="Model types">
+          {["all", "coding", "image", "video"].map((type) => {
+            const Icon =
+              type === "image"
+                ? ImageIcon
+                : type === "video"
+                  ? Film
+                  : type === "coding"
+                    ? Code2
+                    : Layers;
+            return (
+              <button
+                key={type}
+                aria-pressed={
+                  (tab === "discover" ? task : installedType) === type
                 }
-                setError("");
-              }}
-            >
-              <Icon size={14} />
-              {type === "all"
-                ? "All"
-                : type === "coding"
-                  ? "Coding"
-                  : type === "image"
-                    ? "Image"
-                    : "Video"}
-            </button>
-          );
-        })}
-      </nav>
+                onClick={() => {
+                  setInstalledType(type);
+                  if (tab === "discover" || type !== "all") {
+                    if (type !== task) {
+                      setResults([]);
+                      setFetched(0);
+                      setCoverage(null);
+                    }
+                    setTask(type);
+                  }
+                  setError("");
+                }}
+              >
+                <Icon size={14} />
+                {type === "all"
+                  ? "All"
+                  : type === "coding"
+                    ? "Coding"
+                    : type === "image"
+                      ? "Image"
+                      : "Video"}
+              </button>
+            );
+          })}
+        </nav>
+      )}
+      {setupNotice && tab !== "discover" && (
+        <div role="status" className="library-meta">
+          {setupNotice}
+        </div>
+      )}
       {error && (
-        <div className="library-error" role="alert">
-          {error}
+        <div className="library-error library-action-error" role="alert">
+          <span>{error}</span>
+          {blockedRepo && (
+            <button
+              onClick={() => host("library-source", { repo: blockedRepo })}
+            >
+              Publisher instructions
+            </button>
+          )}
+          {/token|access|private/i.test(error) && (
+            <button onClick={() => host("library-account")}>
+              Connect Hugging Face
+            </button>
+          )}
+          {/bundled.*missing/i.test(error) && (
+            <button onClick={() => host("library-app-download")}>
+              Get crackedcode for Mac
+            </button>
+          )}
           <button aria-label="Dismiss error" onClick={() => setError("")}>
             <X size={13} />
           </button>
@@ -536,14 +661,14 @@ export default function ModelLibrary() {
             <Search size={14} />
             <input
               aria-label="Search installed models"
-              placeholder="Search installed"
+              placeholder="Search my models"
               value={installedQuery}
               onChange={(e) => setInstalledQuery(e.target.value)}
             />
           </label>
           <div className="library-scroll">
             {shownModels.map((m) => (
-              <article className="library-item" key={m.id}>
+              <article className="library-item" key={m.id} data-model-id={m.id}>
                 <strong>{m.name}</strong>
                 <div className="library-meta">
                   {m.format}
@@ -598,14 +723,42 @@ export default function ModelLibrary() {
                 )}
               </article>
             ))}
-            {!shownModels.length &&
+            {!savedFiles.length &&
+              !shownModels.length &&
               !packs.some(
                 (p) =>
                   p.installed &&
                   (installedType === "all" || p.kind === installedType) &&
                   p.name.toLowerCase().includes(installedQuery.toLowerCase()),
-              ) && <p className="library-empty">No installed models</p>}
+              ) && (
+                <div className="library-empty">
+                  <p>{installedQuery ? "No matches" : "No models here yet"}</p>
+                  {!installedQuery && (
+                    <button onClick={() => setTab("discover")}>
+                      Find models
+                    </button>
+                  )}
+                </div>
+              )}
             {packRows(true)}
+            {savedFiles.length > 0 && (
+              <section aria-label="Saved repository files">
+                <h3>Saved files</h3>
+                {savedFiles.map((j) => (
+                  <article key={j.id} className="library-item">
+                    <strong>{j.repo}</strong>
+                    <div className="library-meta">
+                      {j.filename} · {bytes(j.size)}
+                    </div>
+                    <button
+                      onClick={() => host("library-reveal", { id: j.id })}
+                    >
+                      Show in Finder
+                    </button>
+                  </article>
+                ))}
+              </section>
+            )}
           </div>
         </>
       )}
@@ -641,16 +794,79 @@ export default function ModelLibrary() {
               <option value="popular">Most downloaded</option>
               <option value="updated">Recently updated</option>
             </LibrarySelect>
-            <LibrarySelect
-              aria-label="Hardware filter"
-              value={fit}
-              onChange={(e) => setFit(e.target.value)}
-            >
-              <option value="all">All models</option>
-              <option value="fits">Fits this Mac · estimated</option>
-            </LibrarySelect>
+            {task !== "all" && (
+              <LibrarySelect
+                aria-label="Hardware filter"
+                value={fit}
+                onChange={(e) => setFit(e.target.value)}
+              >
+                <option value="all">All models</option>
+                <option value="fits">Fits this Mac · estimated</option>
+              </LibrarySelect>
+            )}
           </div>
           <div className="library-scroll">
+            {manifest && (
+              <section className="library-detail" aria-label="Repository files">
+                <header>
+                  <strong>{manifest.repo}</strong>
+                  <button
+                    aria-label="Close repository files"
+                    onClick={() => setManifest(null)}
+                  >
+                    <X size={14} />
+                  </button>
+                </header>
+                <div className="library-meta">
+                  Revision {manifest.revision.slice(0, 8)}
+                </div>
+                <LibrarySelect
+                  aria-label="Files to download"
+                  value={selectedFile}
+                  onChange={(e) => setSelectedFile(e.target.value)}
+                >
+                  <option value="">
+                    All {manifest.files.length} files ·{" "}
+                    {bytes(
+                      manifest.files.reduce(
+                        (n: number, f: any) => n + (f.size || 0),
+                        0,
+                      ),
+                    )}
+                  </option>
+                  {manifest.files.map((f: any) => (
+                    <option key={f.filename} value={f.filename}>
+                      {f.filename} · {bytes(f.size || 0)}
+                    </option>
+                  ))}
+                </LibrarySelect>
+                {manifest.access && <p>{manifest.access}</p>}
+                <div className="library-actions">
+                  {manifest.access ? (
+                    <AccessActions repo={manifest.repo} />
+                  ) : (
+                    <button
+                      disabled={!!pending || offline || !manifest.files.length}
+                      onClick={() =>
+                        action("download-files", async () => {
+                          await post("/model-library/download-files", {
+                            repo: manifest.repo,
+                            revision: manifest.revision,
+                            ...(selectedFile
+                              ? { filenames: [selectedFile] }
+                              : {}),
+                          });
+                          setInstalledType("all");
+                          setTab("downloads");
+                        })
+                      }
+                    >
+                      <Download size={14} /> Download files
+                    </button>
+                  )}
+                </div>
+              </section>
+            )}
             {mediaDetail && (
               <section
                 className="library-detail"
@@ -676,22 +892,33 @@ export default function ModelLibrary() {
                     ? " · " + mediaDetail.license
                     : ""}
                 </div>
+                <button
+                  disabled={!!pending || offline}
+                  onClick={() => files(mediaDetail)}
+                >
+                  Repository files
+                </button>
                 {mediaDetail.variants.length > 0 ? (
                   <>
-                    <label>
-                      Weights
-                      <LibrarySelect
-                        aria-label="Media weights"
-                        value={mediaVariant}
-                        onChange={(e) => setMediaVariant(e.target.value)}
-                      >
-                        {mediaDetail.variants.map((v: any) => (
-                          <option key={v.id} value={v.id}>
-                            {v.filename}
-                          </option>
-                        ))}
-                      </LibrarySelect>
-                    </label>
+                    {!(
+                      mediaDetail.variants.length === 1 &&
+                      mediaDetail.variants[0].catalog
+                    ) && (
+                      <label>
+                        Weights
+                        <LibrarySelect
+                          aria-label="Media weights"
+                          value={mediaVariant}
+                          onChange={(e) => setMediaVariant(e.target.value)}
+                        >
+                          {mediaDetail.variants.map((v: any) => (
+                            <option key={v.id} value={v.id}>
+                              {v.filename}
+                            </option>
+                          ))}
+                        </LibrarySelect>
+                      </label>
+                    )}
                     {mediaDetail.variants
                       .filter((v: any) => v.id === mediaVariant)
                       .map((v: any) => (
@@ -708,11 +935,11 @@ export default function ModelLibrary() {
                           {v.reason && (
                             <p className="library-reason">{v.reason}</p>
                           )}
-                          <MediaRequirements requirements={v.requirements} />
                           <button
                             disabled={
                               !!pending ||
-                              (!v.installed && (!v.installable || offline))
+                              !v.installable ||
+                              (!v.installed && offline)
                             }
                             onClick={() =>
                               action(v.id, async () => {
@@ -725,15 +952,24 @@ export default function ModelLibrary() {
                                     kind: mediaDetail.task,
                                   });
                                 } else {
-                                  await post("/model-library/media/install", {
-                                    id: v.id,
-                                  });
+                                  await post(
+                                    v.catalog
+                                      ? "/media/native/install"
+                                      : "/model-library/media/install",
+                                    {
+                                      id: v.id,
+                                    },
+                                  );
                                   setTab("downloads");
                                 }
                               })
                             }
                           >
-                            <Download size={13} />
+                            {v.installed ? (
+                              <Play size={13} />
+                            ) : (
+                              <Download size={13} />
+                            )}
                             {v.installed
                               ? "Use model"
                               : v.filesInstalled
@@ -742,6 +978,13 @@ export default function ModelLibrary() {
                                   ? "Download model"
                                   : "Install engine & model"}
                           </button>
+                          {!v.filesInstalled && (
+                            <span className="library-meta">
+                              {" "}
+                              {bytes(v.downloadBytes ?? v.size)} download
+                            </span>
+                          )}
+                          <MediaRequirements requirements={v.requirements} />
                         </div>
                       ))}
                   </>
@@ -750,31 +993,28 @@ export default function ModelLibrary() {
                     <div className="library-compatibility unsupported">
                       {mediaDetail.compatibility.label}
                     </div>
+                    {mediaDetail.compatibility.status === "access" && (
+                      <AccessActions repo={mediaDetail.repo} />
+                    )}
                     <MediaRequirements
                       requirements={mediaDetail.compatibility.requirements}
                     />
                     {packs
                       .filter(
-                        (p) =>
-                          p.id ===
-                          (mediaDetail.task === "video" ? "ltx" : "klein"),
+                        (p) => p.id === mediaDetail.compatibility.alternativeId,
                       )
                       .map((p) => (
                         <div className="library-alternative" key={p.id}>
                           <strong>{p.name}</strong>
                           <div className="library-meta">
-                            Supported engine · {bytes(p.size)}
+                            {bytes(p.size)} download · ≈ {p.estimatedMemoryGB}{" "}
+                            GB RAM
                           </div>
-                          {!p.compatible && !p.installed && (
-                            <p className="library-reason">
-                              {p.compatibility?.reason ||
-                                "This model exceeds this computer’s generation requirements."}
-                            </p>
-                          )}
                           <button
                             disabled={
                               !!pending ||
-                              (!p.installed && (!p.installable || offline))
+                              !p.installable ||
+                              (!p.installed && offline)
                             }
                             onClick={() =>
                               action(p.id, async () => {
@@ -797,6 +1037,9 @@ export default function ModelLibrary() {
                               ? "Use " + p.name
                               : "Install " + p.name}
                           </button>
+                          {!p.installable && (
+                            <MediaRequirements requirements={p.requirements} />
+                          )}
                         </div>
                       ))}
                   </>
@@ -808,7 +1051,7 @@ export default function ModelLibrary() {
                     host("library-source", { repo: mediaDetail.repo })
                   }
                 >
-                  <ExternalLink size={14} />
+                  <ExternalLink size={14} /> View on Hugging Face
                 </button>
               </section>
             )}
@@ -838,6 +1081,12 @@ export default function ModelLibrary() {
                     ? " · " + repo.license
                     : ""}
                 </div>
+                <button
+                  disabled={!!pending || offline}
+                  onClick={() => files(repo)}
+                >
+                  Repository files
+                </button>
                 {repo.mlx && repo.variants.length > 0 && (
                   <LibrarySelect
                     aria-label="Download format"
@@ -893,6 +1142,7 @@ export default function ModelLibrary() {
                           ? ` · ≈ ${plan.memoryGB} GB RAM · estimated`
                           : ""}
                       </div>
+                      {repo.gated && <AccessActions repo={repo.repo} />}
                       {!plan.compatible && (
                         <div role="status">{plan.unavailable}</div>
                       )}
@@ -940,7 +1190,7 @@ export default function ModelLibrary() {
             </h3>
             {results.map((m) => (
               <article className="library-item" key={m.repo + m.format}>
-                <strong>{m.repo.split("/").slice(1).join("/")}</strong>
+                <strong>{m.repo.split("/").at(-1)}</strong>
                 <div className="library-publisher">{m.repo.split("/")[0]}</div>
                 <div className="library-meta">
                   {m.format}
@@ -965,7 +1215,7 @@ export default function ModelLibrary() {
                     "Run the model to verify actual operation"
                   }
                 >
-                  {m.compatibility?.label || "Requirements unknown"}
+                  {m.compatibility?.label || m.task || "Repository"}
                   {m.compatibility?.memoryGB
                     ? ` · ≈ ${m.compatibility.memoryGB} GB RAM`
                     : ""}
@@ -979,16 +1229,38 @@ export default function ModelLibrary() {
                       {m.compatibility.filename}
                     </small>
                   )}
-                <button
-                  disabled={!!pending || offline}
-                  onClick={() => details(m)}
-                >
-                  {pending === m.repo
-                    ? "Loading…"
-                    : task !== "coding" && m.compatibility?.status !== "fits"
-                      ? "View requirements"
-                      : "Choose files"}
-                </button>
+                <div className="library-actions library-discover-actions">
+                  {m.compatibility?.status !== "access" && (
+                    <button
+                      disabled={!!pending || offline}
+                      className="library-primary"
+                      onClick={() => setup(m)}
+                    >
+                      {pending === "setup" && blockedRepo === m.repo
+                        ? "Checking setup…"
+                        : "Set up on this Mac"}
+                    </button>
+                  )}
+                  <button
+                    disabled={!!pending || offline}
+                    onClick={() => files(m)}
+                  >
+                    Repository files
+                  </button>
+                  {task !== "all" && (
+                    <button
+                      disabled={!!pending || offline}
+                      onClick={() => details(m)}
+                    >
+                      {pending === m.repo
+                        ? "Loading…"
+                        : task !== "coding" &&
+                            m.compatibility?.status !== "fits"
+                          ? "View requirements"
+                          : "Choose files"}
+                    </button>
+                  )}
+                </div>
               </article>
             ))}
             {!fetching && !results.length && !error && (
@@ -1003,7 +1275,7 @@ export default function ModelLibrary() {
                 Load more models
               </button>
             )}
-            {coverage && (
+            {coverage && task !== "all" && (
               <p className="library-updated">
                 {coverage.hardware?.cpu} · {coverage.hardware?.memoryGB} GB RAM
                 · {coverage.scanned} models checked
@@ -1022,7 +1294,7 @@ export default function ModelLibrary() {
       {tab === "downloads" && (
         <div className="library-scroll">
           {packRows("downloads")}
-          {shownJobs.map((j) => (
+          {transfers.map((j) => (
             <article className="library-item" key={j.id}>
               <strong>{j.repo}</strong>
               <div className="library-meta">
@@ -1063,34 +1335,31 @@ export default function ModelLibrary() {
                     Pause
                   </button>
                 )}
-                {j.status === "complete" && (
-                  <button
-                    disabled={!!loading || !!pending}
-                    onClick={() =>
-                      action(j.id, () =>
-                        post("/models/load", { id: j.modelId }),
-                      )
-                    }
-                  >
-                    {active === j.modelId ? "Loaded" : "Load"}
-                  </button>
-                )}
               </div>
               {j.error && <div className="library-error">{j.error}</div>}
             </article>
           ))}
-          {shownLegacy
-            .filter((j) => j.status !== "complete")
-            .map((j) => (
-              <article className="library-item" key={j.key}>
-                <strong>{j.filename}</strong>
-                <div className="library-meta">
-                  {j.status} · {bytes(j.received || 0)} / {bytes(j.size)}
-                </div>
-              </article>
-            ))}
-          {!jobs.length && !legacy.length && !packs.some((p) => p.download) && (
-            <p className="library-empty">No downloads</p>
+          {legacyTransfers.map((j) => (
+            <article className="library-item" key={j.key}>
+              <strong>{j.filename}</strong>
+              <div className="library-meta">
+                {j.status} · {bytes(j.received || 0)} / {bytes(j.size)}
+              </div>
+            </article>
+          ))}
+          {!transferCount && (
+            <div className="library-empty">
+              <p>No active transfers</p>
+              <button
+                onClick={() => {
+                  setInstalledType("all");
+                  setInstalledQuery("");
+                  setTab("installed");
+                }}
+              >
+                View my models
+              </button>
+            </div>
           )}
         </div>
       )}

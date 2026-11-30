@@ -152,7 +152,7 @@ try {
     if (!lib) await sleep(100);
   }
   assert.ok(lib);
-  await lib.getByRole("button", { name: "Installed", exact: true }).click();
+  await lib.getByRole("button", { name: "My models", exact: true }).click();
   await libraryCategory(lib, "all");
   const all = await lib.locator(".library-item").count();
   assert.equal(all, 5);
@@ -352,10 +352,10 @@ try {
     .getByRole("combobox", { name: "Media weights", exact: true })
     .waitFor();
   report.checks.videoFilterAndPlan = true;
-  await lib.getByRole("button", { name: "Downloads", exact: true }).click();
-  await libraryCategory(lib, "coding");
+  await lib.getByRole("button", { name: "Transfers", exact: true }).click();
+  await lib.getByText("No active transfers",{exact:true}).waitFor();
   assert.equal(await lib.locator(".library-item").count(), 0);
-  report.checks.downloadCategoryFilter = true;
+  report.checks.emptyTransferQueue = true;
   assert.equal(await bundleHash(app), report.bundleSha256);
   report.passed = true;
   await save();

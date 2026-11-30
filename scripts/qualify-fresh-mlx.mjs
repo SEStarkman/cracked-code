@@ -160,15 +160,11 @@ try {
   await lib
     .locator(".library-item")
     .filter({ has: lib.getByText(repo.split("/")[1], { exact: true }) })
-    .getByRole("button", { name: "Choose files", exact: true })
-    .click();
-  await lib
-    .getByRole("region", { name: "Model download details" })
-    .getByRole("button", { name: "Download", exact: true })
-    .click();
+    .getByRole("button", { name: "Set up on this Mac", exact: true }).click();
   let job;
   for (let i = 0; i < 1800; i++) {
     job = (await rpc("/model-library/jobs")).jobs.find((j) => j.repo === repo);
+    if ((await rpc("/models")).setup?.status === "downloading") report.observedRuntimeDownload = true;
     if (job?.status === "error") throw Error(job.error);
     if (job?.status === "complete") break;
     await sleep(500);
@@ -177,9 +173,8 @@ try {
   report.checks.publicMLXDownload = true;
   report.model = { repo, id: job.modelId };
   await save();
-  const row = lib
-    .locator(".library-item")
-    .filter({ has: lib.getByText(repo, { exact: true }) });
+  await lib.getByRole("button",{name:"My models",exact:true}).click();
+  const row = lib.locator('.library-item[data-model-id="'+job.modelId+'"]');
   await row.getByRole("button", { name: "Load", exact: true }).click();
   let ready = false;
   for (let i = 0; i < 1800; i++) {
