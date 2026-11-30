@@ -14,6 +14,7 @@ import {
 } from "./source-paths.mjs";
 import { compareVersions } from "../server/release-check.mjs";
 import { probe } from "./source-probe.mjs";
+import { nodeProblem } from "./node-support.mjs";
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = installRoot();
@@ -35,9 +36,8 @@ if (process.argv.includes("--start")) {
 } else {
   process.chdir(repo);
   const version = JSON.parse(await fs.readFile("package.json", "utf8")).version;
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  if (major !== 24 || minor < 18)
-    throw Error("Use Node.js 24.18 or a later 24.x release.");
+  const problem = nodeProblem();
+  if (problem) throw Error(problem);
   const npm = await npmCli();
   await fs.mkdir(path.join(root, "builds"), { recursive: true });
   const lock = path.join(root, "install.lock");

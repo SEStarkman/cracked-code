@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { workbenchManifest } from "./workbench-manifest.mjs";
 import { installSourceAssets } from "./source-assets.mjs";
 import { run, npmCli, binary } from "./source-paths.mjs";
+import { nodeProblem } from "./node-support.mjs";
 
 export async function configureEditor(src) {
   const file = path.join(src, "product.json");
@@ -91,9 +92,8 @@ export async function buildWorkbench(root, work) {
   const target = process.platform + "-" + process.arch;
   if (target !== "darwin-arm64" && !Object.hasOwn(config.runtimes, target))
     throw Error("Unsupported desktop target: " + target);
-  const [major, minor] = process.versions.node.split(".").map(Number);
-  if (major !== 24 || minor < 18)
-    throw Error("Install Node.js 24.18.0 or a newer 24.x before building.");
+  const problem = nodeProblem();
+  if (problem) throw Error(problem);
   if (process.platform === "win32") await configureWindowsSdk();
   const npm = await npmCli();
   const src = path.join(work, "vscode");
@@ -115,6 +115,13 @@ export async function buildWorkbench(root, work) {
   if (sha !== config.commit)
     throw Error("Code - OSS source revision differs from the pin");
   await configureEditor(src);
+  // Code - OSS refuses any Node.js major other than the one in its .nvmrc.
+  // Newer supported lines build it correctly, so skip that check for them.
+  const upstreamMajor = Number(
+    (await fs.readFile(path.join(src, ".nvmrc"), "utf8")).split(".")[0],
+  );
+  if (Number(process.versions.node.split(".")[0]) !== upstreamMajor)
+    process.env.VSCODE_SKIP_NODE_VERSION_CHECK = "1";
   await run(
     process.execPath,
     [npm, "ci", "--include=dev", "--no-audit", "--no-fund"],

@@ -4,7 +4,7 @@ An open-source desktop code editor for local models. Open a project, choose a mo
 
 ## Install
 
-Install Git, Python 3, Node.js 24.18 or later in the 24.x series, and the [build tools for your operating system](docs/releases.md#build-tools). Then run one command.
+Install Git, Python 3, Node.js 26.13.1 or later (or 24.22.3 or later on the 24.x line), and the [build tools for your operating system](docs/releases.md#build-tools). Then run one command.
 
 macOS and Linux:
 
@@ -23,7 +23,7 @@ The script ([`install.sh`](scripts/install.sh), [`install.ps1`](scripts/install.
 To do the same by hand, clone the latest release tag, then build and start it:
 
 ```sh
-git clone --branch v0.15.0 https://github.com/SEStarkman/cracked-code.git
+git clone --branch v0.15.1 https://github.com/SEStarkman/cracked-code.git
 cd cracked-code
 npm run desktop:install
 npm run desktop

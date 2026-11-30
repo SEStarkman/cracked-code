@@ -20,10 +20,15 @@
   if (-not ((Has "python") -or (Has "py"))) { $missing += "python" }
   if ($missing.Count) { Fail "missing: $($missing -join ', '). Install them and the Visual Studio C++ build tools, then run this again. See $Docs" }
 
+  # Same rule as scripts/node-support.mjs: Node.js 24 or later, except end-of-life
+  # odd lines, and at least the latest security release on the 24 and 26 lines.
   $version = (& node -p "process.versions.node").Trim()
-  $parts = $version.Split(".")
-  if ([int]$parts[0] -ne 24 -or [int]$parts[1] -lt 18) {
-    Fail "found Node.js $version. crackedcode needs Node.js 24.18 or a later 24.x release."
+  $needed = "crackedcode needs Node.js 26.13.1 or later, or 24.22.3 or later on the 24.x line."
+  $major = [int]$version.Split(".")[0]
+  $floors = @{ 24 = [version]"24.22.3"; 26 = [version]"26.13.1" }
+  if ($major -lt 24 -or $major -eq 25) { Fail "found Node.js $version. $needed" }
+  if ($floors.ContainsKey($major) -and [version]$version -lt $floors[$major]) {
+    Fail "found Node.js $version, which is missing security fixes. $needed"
   }
 
   # Every vX.Y.Z tag is a published stable release; pick the highest.

@@ -46,7 +46,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.18.0
+          node-version: 24.22.3
       - if: runner.os == 'Linux'
         name: Install build packages and the sandbox helper (the script would ask for sudo)
         run: |
