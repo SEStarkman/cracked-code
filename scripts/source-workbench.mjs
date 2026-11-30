@@ -51,6 +51,39 @@ export async function configureEditor(src) {
   );
 }
 
+async function configureWindowsSdk() {
+  const sdk =
+    process.env.WindowsSdkDir ||
+    path.join(
+      process.env["ProgramFiles(x86)"] || process.env.ProgramFiles,
+      "Windows Kits",
+      "10",
+    );
+  const bin = path.join(sdk, "bin");
+  const versions = (await fs.readdir(bin).catch(() => []))
+    .filter((name) => /^10\.\d+\.\d+\.\d+$/.test(name))
+    .sort((a, b) => b.localeCompare(a, "en", { numeric: true }));
+  const candidates = [
+    ...process.env.PATH.split(path.delimiter),
+    ...versions.map((version) => path.join(bin, version, process.arch)),
+  ];
+  for (const dir of candidates) {
+    if (
+      dir &&
+      (await fs.stat(path.join(dir, "signtool.exe")).then(
+        (s) => s.isFile(),
+        () => false,
+      ))
+    ) {
+      process.env.PATH = dir + path.delimiter + process.env.PATH;
+      return;
+    }
+  }
+  throw Error(
+    "Install the Windows SDK Signing Tools with Visual Studio Build Tools, then retry. Code - OSS uses signtool to verify native dependencies.",
+  );
+}
+
 export async function buildWorkbench(root, work) {
   const config = JSON.parse(
     await fs.readFile(path.join(root, "workbench/source.json"), "utf8"),
@@ -61,6 +94,7 @@ export async function buildWorkbench(root, work) {
   const [major, minor] = process.versions.node.split(".").map(Number);
   if (major !== 24 || minor < 18)
     throw Error("Install Node.js 24.18.0 or a newer 24.x before building.");
+  if (process.platform === "win32") await configureWindowsSdk();
   const npm = await npmCli();
   const src = path.join(work, "vscode");
   await run("git", [

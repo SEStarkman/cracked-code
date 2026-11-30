@@ -1,6 +1,8 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execFileSync, spawnSync } from "node:child_process";
+import { setTimeout as sleep } from "node:timers/promises";
+import { binary, profileForStorage } from "../scripts/source-paths.mjs";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -240,3 +242,56 @@ test("source updater builds only the selected tag, outside the original checkout
   );
   assert.deepEqual((await fs.readdir(home)).sort(), ["built", "current.json"]);
 });
+
+test(
+  "restart launches the updated GUI with the current profile",
+  { skip: process.platform === "win32" },
+  async (t) => {
+    const root = await fs.mkdtemp(path.resolve(".tmp", "source-restart-"));
+    t.after(() => fs.rm(root, { recursive: true, force: true }));
+    const profile = path.join(root, "custom profile");
+    for (const relative of [
+      "User/globalStorage/ext",
+      "User/profiles/123/globalStorage/ext",
+    ])
+      assert.equal(profileForStorage(path.join(profile, relative)), profile);
+    const editor = binary(root);
+    await fs.mkdir(path.dirname(editor), { recursive: true });
+    await fs.writeFile(
+      editor,
+      `#!/usr/bin/env node
+import fs from "node:fs";
+fs.writeFileSync(process.env.QA_LAUNCHED, JSON.stringify({args:process.argv.slice(2), nodeMode:process.env.ELECTRON_RUN_AS_NODE || null}));
+`,
+      { mode: 0o755 },
+    );
+    await fs.writeFile(
+      path.join(root, "current.json"),
+      JSON.stringify({ dir: root }),
+    );
+    const exited = spawnSync(process.execPath, ["-e", ""]);
+    const record = path.join(root, "launch.json");
+    execFileSync(
+      process.execPath,
+      ["scripts/source-update.mjs", "--restart", String(exited.pid), profile],
+      {
+        env: {
+          ...process.env,
+          CRACKEDCODE_SOURCE_HOME: root,
+          CRACKEDCODE_ISOLATED: "1",
+          ELECTRON_RUN_AS_NODE: "1",
+          QA_LAUNCHED: record,
+        },
+      },
+    );
+    let result;
+    for (let i = 0; !result && i < 100; i++) {
+      result = await fs.readFile(record, "utf8").catch(() => "");
+      if (!result) await sleep(50);
+    }
+    assert.deepEqual(JSON.parse(result), {
+      args: ["--user-data-dir", profile],
+      nodeMode: null,
+    });
+  },
+);

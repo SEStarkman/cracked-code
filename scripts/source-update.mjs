@@ -36,10 +36,27 @@ if (mode === "--restart") {
     if (flag < 0) args.push("--user-data-dir", profile);
     else args[flag + 1] = profile;
   }
+  // The extension host runs Electron as Node. A relaunched editor needs a GUI process.
+  const inheritedPaths = new Set([
+    "VSCODE_APPDATA",
+    "VSCODE_PORTABLE",
+    "VSCODE_EXTENSIONS",
+  ]);
+  const env = Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([name]) =>
+        name !== "ELECTRON_RUN_AS_NODE" &&
+        (!name.startsWith("VSCODE_") || inheritedPaths.has(name)),
+    ),
+  );
   const child = spawn(binary(installed.dir), args, {
+    env,
     stdio: "ignore",
     detached: true,
   });
+  await new Promise((resolve, reject) =>
+    child.once("spawn", resolve).once("error", reject),
+  );
   child.unref();
 } else {
   const version = value,
