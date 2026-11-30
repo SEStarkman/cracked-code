@@ -59,7 +59,7 @@ if (process.argv.includes("--start")) {
     await fs.writeFile(path.join(lock, "pid"), String(process.pid));
     await fs.mkdir(path.join(repo, ".tmp"), { recursive: true });
     work = await fs.mkdtemp(path.join(repo, ".tmp", "editor-build-"));
-    await run(process.execPath, [npm, "ci", "--no-fund", "--no-audit"], {
+    await run(process.execPath, [npm, "ci", "--include=dev", "--no-fund", "--no-audit"], {
       cwd: repo,
     });
     await run(process.execPath, [npm, "run", "build"], { cwd: repo });

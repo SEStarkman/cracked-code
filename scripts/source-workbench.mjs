@@ -79,9 +79,13 @@ export async function buildWorkbench(root, work) {
   if (sha !== config.commit)
     throw Error("Code - OSS source revision differs from the pin");
   await configureEditor(src);
-  await run(process.execPath, [npm, "ci", "--no-audit", "--no-fund"], {
-    cwd: src,
-  });
+  await run(
+    process.execPath,
+    [npm, "ci", "--include=dev", "--no-audit", "--no-fund"],
+    {
+      cwd: src,
+    },
+  );
   await run(process.execPath, [npm, "run", "gulp", "vscode-" + target], {
     cwd: src,
   });
@@ -94,6 +98,44 @@ export async function finishWorkbench(root, work, config) {
     "VSCode-" + process.platform + "-" + process.arch,
   );
   await fs.access(binary(dir));
+  if (process.platform === "linux") {
+    const shipped = path.join(dir, "chrome-sandbox");
+    const npmrc = await fs.readFile(path.join(work, "vscode/.npmrc"), "utf8");
+    const electron = /^target="([0-9.]+)"$/m.exec(npmrc)?.[1];
+    if (!electron) throw Error("Cannot identify the pinned Electron sandbox.");
+    const system = path.join(
+      "/usr/local/lib/crackedcode",
+      "electron-" + electron,
+      "chrome-sandbox",
+    );
+    const stat = await fs.stat(system).catch(() => null);
+    if (stat) {
+      if (
+        !stat.isFile() ||
+        stat.uid !== 0 ||
+        (stat.mode & 0o7777) !== 0o4755 ||
+        !(await fs.readFile(system)).equals(await fs.readFile(shipped))
+      )
+        throw Error(
+          "Reinstall the matching sandbox helper with sudo sh scripts/install-linux-sandbox.sh",
+        );
+      await fs.unlink(shipped);
+      await fs.symlink(system, shipped);
+    } else if (
+      (
+        await fs
+          .readFile(
+            "/proc/sys/kernel/apparmor_restrict_unprivileged_userns",
+            "utf8",
+          )
+          .catch(() => "")
+      ).trim() === "1"
+    ) {
+      throw Error(
+        "This system restricts user namespaces. From the repository, run sudo sh scripts/install-linux-sandbox.sh once, then retry the install.",
+      );
+    }
+  }
   const resources =
     process.platform === "darwin"
       ? path.join(dir, "crackedcode.app/Contents/Resources")

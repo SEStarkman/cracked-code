@@ -9,6 +9,11 @@ Install Git, Python 3, Node.js 24.18 or later in the 24.x series, and the [build
 ```sh
 git clone https://github.com/SEStarkman/cracked-code.git
 cd cracked-code
+```
+
+On Ubuntu 24.04, run `sudo sh scripts/install-linux-sandbox.sh` once from the clone. Then build and start the editor on your platform:
+
+```sh
 npm run desktop:install
 npm run desktop
 ```
