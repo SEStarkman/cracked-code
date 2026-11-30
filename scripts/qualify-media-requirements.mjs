@@ -371,8 +371,10 @@ try {
       await create
         .getByLabel("Generation model")
         .selectOption(kind === "video" ? "ltx" : "klein");
-      if (kind === "video")
-        await create.getByLabel("Video quality").selectOption("preview");
+      if (kind === "video") {
+        await create.getByLabel("Video length").selectOption("2");
+        await create.getByLabel("Video resolution").selectOption("512x320");
+      }
       await create
         .getByLabel("Creation prompt")
         .fill(

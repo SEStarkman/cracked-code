@@ -214,9 +214,7 @@ def identity():
     mean=float(np.mean(scores)) if scores else None
     passed=bool(scores and max(scores)>=0.5 and mean>=0.45)
     event(identity={"passed":passed,"similarities":scores,"mean":mean,"max":max(scores) if scores else None,"method":"SFace local face diagnostic; not a body-shape or universal identity guarantee"})
-def video():
-    import contextlib
-    import gc
+def ltx_environment():
     # Generation owns no resumable optimizer state. Terminate only this worker on cancel.
     signal.signal(signal.SIGTERM, signal.SIG_DFL)
     vendor=Path(__file__).resolve().parents[1]/"vendor/ltx"
@@ -234,6 +232,15 @@ def video():
     os.environ["PATH"]=str(tools)+":/usr/bin:/bin"
     os.environ["LTX2_COMPUTE_DTYPE"]="float16"
     if request.get("decodeBudgetGB"):os.environ["LTX2_VAE_DECODE_BUDGET_GB"]=str(request["decodeBudgetGB"])
+def region():
+    ltx_environment()
+    sys.path.insert(0,str(Path(__file__).resolve().parent))
+    from video_region import region_edit
+    region_edit(request,event,check)
+def video():
+    import contextlib
+    import gc
+    ltx_environment()
     from ltx_pipelines_mlx.extend_distilled import ExtendDistilledPipeline
     from ltx_pipelines_mlx import _base, distilled, ti2vid_two_stages
     def mapped(label):
@@ -318,7 +325,7 @@ def assemble():
         raise ValueError("A video shot was incomplete")
     event(assembled=True,frames=count)
 try:
-    {"prepare":prepare,"train":train,"convert":convert,"assemble":assemble,"checkpoint":checkpoint,"generate":generate,"identity":identity,"anchors":anchors,"video":video}[sys.argv[1]]()
+    {"prepare":prepare,"train":train,"convert":convert,"assemble":assemble,"checkpoint":checkpoint,"generate":generate,"identity":identity,"anchors":anchors,"video":video,"region":region}[sys.argv[1]]()
 except InterruptedError:
     event(paused=True,stage="Paused")
 except Exception as error:

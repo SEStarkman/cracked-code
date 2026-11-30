@@ -186,3 +186,10 @@ export async function generateLocalVideo(plan,references,output,options={}){
   const result=await runWorker('video',{model:path.join(plan.videoModelRoot||path.join(nativeRoot,'models/ltx'),'ltx'),gemma:path.join(plan.videoModelRoot||path.join(nativeRoot,'models/ltx'),'gemma'),prompt:plan.prompt,image:references[0]||null,width:plan.width,height:plan.height,frames:plan.frames,fps:plan.fps,seed:plan.seed,output,continuity:plan.continuity,decodeBudgetGB:plan.renderProfile?.decodeBudgetGB},path.dirname(output),{},options);
   if(!result.generatedVideo)throw Error('Local video generation did not complete');return result;
 }
+
+export async function regionLocalVideo(plan,references,output,options={}){
+  if(!await characterRuntimeReady())throw Error('Download media tools for video generation first');
+  const modelRoot=plan.videoModelRoot||path.join(nativeRoot,'models/ltx');
+  const result=await runWorker('region',{model:path.join(modelRoot,'ltx'),gemma:path.join(modelRoot,'gemma'),source:plan.editSourcePath,mask:plan.editMaskPath,startSeconds:plan.edit.startSeconds,endSeconds:plan.edit.endSeconds,prompt:plan.prompt,seed:plan.seed,output,decodeBudgetGB:plan.renderProfile?.decodeBudgetGB},path.dirname(output),{},options);
+  if(!result.editedVideo)throw Error('The video fix did not complete');return result;
+}

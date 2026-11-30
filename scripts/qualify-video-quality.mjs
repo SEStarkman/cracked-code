@@ -414,8 +414,11 @@ try {
     .selectOption(trained.characterId);
   await frame.getByRole("tab", { name: "Video", exact: true }).click();
   await frame
-    .getByRole("combobox", { name: "Video quality", exact: true })
-    .selectOption("auto");
+    .getByRole("combobox", { name: "Video length", exact: true })
+    .selectOption("12");
+  await frame
+    .getByRole("combobox", { name: "Video resolution", exact: true })
+    .selectOption("576x1024");
   const advanced = frame.locator(".media-advanced");
   await advanced.locator("summary").click();
   for (const [name, value] of Object.entries({ Seed: 79 }))

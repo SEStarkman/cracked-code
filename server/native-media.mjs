@@ -1,7 +1,9 @@
 import {mediaRequirements} from "./media-requirements.mjs";
 import {validMediaPack, mediaCompatibility, mediaToolsDiskBytes} from "./media-pipelines.mjs";
 import {hardwareInfo, diskInfo} from "./hardware.mjs";
-import {videoProfile,videoDuration,videoContinuity} from "./video-profiles.mjs";
+import {videoProfile,videoDuration,videoContinuity,videoOptions,videoChoice} from "./video-profiles.mjs";
+import {nativeEditRequest,maskFromRgba,regionCrop,cropPixels,resizePixels,growMask,featherMask,compositePixels,rgbaToRgb} from "./region-edit.mjs";
+import {decodePng,encodePng,pngSize as decodePngSize} from "./png.mjs";
 import fs from "node:fs/promises";
 import { createReadStream } from "node:fs";
 import path from "node:path";
@@ -9,7 +11,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { assetsRoot } from "./assets.mjs";
-import { mediaDir, mediaAsset, saveAsset } from "./media.mjs";
+import { mediaDir, mediaAsset, saveAsset, removeAsset } from "./media.mjs";
 import { state } from "./state.mjs";
 import { verifiedDownload } from "./downloads.mjs";
 export const nativeCatalog = JSON.parse(
@@ -111,7 +113,7 @@ async function videoHardware() {
 export async function nativeMediaStatus() {
   await fs.mkdir(root, { recursive: true });
   await syncMediaPacks();
-  const hw=hardwareInfo(),codingMemoryGB=(await videoHardware()).codingMemoryGB,diskBytes=(await diskInfo(root)).availableBytes;
+  const hw=hardwareInfo(),videoMemory=await videoHardware(),codingMemoryGB=videoMemory.codingMemoryGB,diskBytes=(await diskInfo(root)).availableBytes;
   const {characterRuntimeStatus}=await import('./character-training.mjs'),runtime=await characterRuntimeStatus();
   const packs=await Promise.all(nativeCatalog.map(async p=>{
     const flags=await Promise.all(p.files.map(a=>verified(p,a))),filesInstalled=flags.every(Boolean);
@@ -125,11 +127,16 @@ export async function nativeMediaStatus() {
   for(const p of packs){
     p.engineReady=available && ((p.pipeline||p.id)!=='ltx'||runtime.ready);
     p.installable=available && p.compatible;
+    // Only the LTX pipeline accepts a chosen length and resolution; other video packs keep their fixed preset.
+    if(p.kind==="video")p.videoOptions=(p.pipeline||p.id)==="ltx"?videoOptions(videoMemory):null;
     p.requirements=mediaRequirements(p.compatibility,{hardware:hw,codingMemoryGB,diskBytes},{engineReady:p.engineReady,engineAvailable:available,installed:p.filesInstalled,files:nativeCatalog.find(a=>a.id===p.id)?.files.length,size:p.size,setupError:!available?'Bundled media engine is missing or unsupported. Install a complete crackedcode app for Apple silicon and macOS 26 or later.':(p.pipeline||p.id)==='ltx'?runtime.reason||runtime.setup?.error:null});
   }
+  const pack=id=>packs.find(p=>p.id===id);
   return {
     engine: "native",
     version: "e637c7b",
+    // Region fixes use the models verified for masked regeneration: FLUX.2 Klein (images) and LTX retake (video).
+    regionEdit: {image:!!(pack("klein")?.installed&&pack("klein")?.engineReady),video:!!(pack("ltx")?.installed&&pack("ltx")?.engineReady&&pack("ltx")?.compatible)},
     supported: supported(),
     available,
     minimumMacOS: "26.0",
@@ -312,9 +319,11 @@ export function nativeMediaPlan(input, hardware = {memoryGB:os.totalmem()/1024**
     );
   if (width % 64 || height % 64)
     throw Error("Dimensions must be multiples of 64");
+  if(input.kind !== "video" && input.video !== undefined)throw Error("Length and resolution apply to video");
+  const choice=input.kind === "video"?videoChoice(input.video):{};
   let renderProfile;
   if(input.kind === "video") {
-    renderProfile=videoProfile({quality:input.quality,width:a.width,height:a.height,portrait},hardware);
+    renderProfile=videoProfile({quality:input.quality,width:choice.width??a.width,height:choice.height??a.height,portrait},hardware);
     width=renderProfile.width;height=renderProfile.height;
     if(a.steps !== undefined && a.steps !== 8)throw Error("Video uses the automatic distilled preset. Reset Advanced to Auto");
   }
@@ -322,7 +331,7 @@ export function nativeMediaPlan(input, hardware = {memoryGB:os.totalmem()/1024**
     a.seed === undefined
       ? crypto.randomInt(0, 2147483647)
       : integer(a.seed, 0, 2147483647, "seed");
-  const seconds=input.kind === "video"?videoDuration(input.prompt):2;
+  const seconds=input.kind === "video"?choice.seconds??videoDuration(input.prompt):2;
   const shots=[];
   const frames=a.frames===undefined?seconds*24+1:integer(a.frames,9,1441,"frames");
   if(input.kind === "video" && (frames-1)%8)throw Error("Video frames must be 8n+1");
@@ -400,6 +409,8 @@ export function nativeMediaArgs(plan, pack, paths, references, output) {
     if (plan.adapter) args.push("--lora-model-dir", plan.adapter.dir);
     args.push("--offload-to-cpu");
     for (const r of references) args.push("-r", r);
+    // Masked regeneration: white mask pixels are repainted, the rest is kept as latent context.
+    if (plan.editImage) args.push("-i", plan.editImage, "--mask", plan.editMask);
   } else {
     args.push(
       "-M",
@@ -645,8 +656,9 @@ async function run(job, references) {
         paths = Object.fromEntries(
           pack.files.map((a) => [a.role, file(pack, a)]),
         );
-      job.stage =
-        image
+      job.stage = job.edit
+        ? "Fixing region"
+        : image
           ? job.kind === "video"
             ? "Composing first frame"
             : "Generating image"
@@ -655,8 +667,8 @@ async function run(job, references) {
       await commitJob(job);
       if (job.cancelRequested) throw Error("Cancelled");
       if(pipeline === "ltx" || (image && job.adapter?.engine === "mlx")) {
-        const {generateCharacterImage,generateLocalVideo}=await import("./character-training.mjs");
-        const generate=pipeline === "ltx"?generateLocalVideo:generateCharacterImage;
+        const {generateCharacterImage,generateLocalVideo,regionLocalVideo}=await import("./character-training.mjs");
+        const generate=pipeline === "ltx"?job.edit?regionLocalVideo:generateLocalVideo:generateCharacterImage;
         let started=Date.now(),phase;
         timer=setInterval(async()=>{try{if((await read(jobFile(job.id),null))?.cancelRequested){job.cancelRequested=true;active.child?.kill("SIGTERM");}}catch{}},500);
         try {await generate(stagePlan,refs,output,{onChild:child=>{active.child=child;},onEvent:e=>{if(e.stage&&e.stage!==phase){phase=e.stage;started=Date.now();delete job.progress;}if(pipeline==="ltx"&&e.stage)job.stage=e.stage;for(const key of ["window","totalWindows","secondsGenerated"])if(e[key]!==undefined)job[key]=e[key];if(e.stage?.startsWith("Decoding"))delete job.progress;if(e.step){const remaining=Math.max(0,Math.round((Date.now()-started)/1000/e.step*(e.total-e.step)));job.progress={step:e.step,total:e.total,eta:Math.floor(remaining/60)+":"+String(remaining%60).padStart(2,"0")};}}});}
@@ -729,6 +741,7 @@ async function run(job, references) {
               .equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
       )
         throw Error("Native output has an invalid format");
+      if (overrides.raw) return output;
       return saveAsset(
         bytes,
         video ? mp4 ? "mp4" : "webm" : "png",
@@ -737,7 +750,12 @@ async function run(job, references) {
       );
     }
     let firstFrame, result;
-    if (job.kind === "video" && job.shots.length) {
+    if (job.edit && job.kind === "image") {
+      result = await imageRegionFix(job, dir, stage);
+    } else if (job.edit) {
+      const source = await mediaAsset(job.edit.source), mask = await mediaAsset(job.edit.mask);
+      result = await stage(job.videoModel, [], path.join(dir, "output.mp4"), {editSourcePath: source.path, editMaskPath: mask.path});
+    } else if (job.kind === "video" && job.shots.length) {
       const sources = [];
       for (const [index, shot] of job.shots.entries()) {
         job.shot = index + 1;
@@ -782,6 +800,102 @@ async function run(job, references) {
     await commitJob(job);
     await fs.rm(dir, { recursive: true, force: true });
   }
+}
+function runTool(command, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {env: {PATH: "/usr/bin:/bin"}, stdio: ["ignore", "ignore", "pipe"]});
+    let tail = "";
+    child.stderr.on("data", b => { tail = (tail + b).slice(-500); });
+    child.on("error", reject);
+    child.on("close", code => code === 0 ? resolve() : reject(Error("Could not read the image. " + tail.trim())));
+  });
+}
+async function sourcePixels(asset, dir) {
+  let bytes = await fs.readFile(asset.path), image;
+  if (asset.mime === "image/png") try { image = decodePng(bytes); } catch {}
+  if (!image) {
+    // JPEG, WebP and PNG variants this codec does not read are normalized by macOS Image I/O.
+    const file = path.join(dir, "source.png");
+    await runTool("/usr/bin/sips", ["-s", "format", "png", asset.path, "--out", file]);
+    image = decodePng(await fs.readFile(file));
+  }
+  return {width: image.width, height: image.height, rgb: rgbaToRgb(image.data)};
+}
+async function imageRegionFix(job, dir, stage) {
+  const source = await sourcePixels(await mediaAsset(job.edit.source), dir);
+  const {width, height} = source;
+  const marked = maskFromRgba(decodePng(await fs.readFile((await mediaAsset(job.edit.mask)).path)));
+  if (marked.width !== width || marked.height !== height) throw Error("The marked region does not match the image size");
+  const crop = regionCrop(marked.bounds, width, height);
+  const scale = crop.workWidth / crop.width, radius = Math.max(3, Math.round(Math.min(width, height) / 160));
+  // The model sees a context crop scaled to its working size, with the mark grown so seams are regenerated too.
+  const cropImage = path.join(dir, "crop.png"), cropMask = path.join(dir, "crop-mask.png");
+  await fs.writeFile(cropImage, encodePng(crop.workWidth, crop.workHeight, resizePixels(cropPixels(source.rgb, width, 3, crop), crop.width, crop.height, 3, crop.workWidth, crop.workHeight)));
+  const workMask = resizePixels(cropPixels(marked.mask, width, 1, crop).map(v => v * 255), crop.width, crop.height, 1, crop.workWidth, crop.workHeight).map(v => (v > 0 ? 1 : 0));
+  const grown = growMask(workMask, crop.workWidth, crop.workHeight, Math.ceil(radius * 2 * scale) + 4);
+  await fs.writeFile(cropMask, encodePng(crop.workWidth, crop.workHeight, grown.map(v => v * 255), 1));
+  const output = await stage(job.imageModel, [cropImage], path.join(dir, "fixed.png"), {
+    kind: "image", width: crop.workWidth, height: crop.workHeight, steps: 4, imagePrompt: job.prompt,
+    editImage: cropImage, editMask: cropMask, adapter: undefined, raw: true,
+  });
+  const fixed = decodePng(await fs.readFile(output));
+  if (fixed.width !== crop.workWidth || fixed.height !== crop.workHeight) throw Error("The image engine returned the wrong size");
+  const back = resizePixels(rgbaToRgb(fixed.data), crop.workWidth, crop.workHeight, 3, crop.width, crop.height);
+  const generated = Uint8Array.from(source.rgb);
+  for (let y = 0; y < crop.height; y++) generated.set(back.subarray(y * crop.width * 3, (y + 1) * crop.width * 3), ((crop.y + y) * width + crop.x) * 3);
+  const pixels = compositePixels(source.rgb, generated, featherMask(marked.mask, width, height, radius));
+  return saveAsset(encodePng(width, height, pixels), "png", "image/png", "generated");
+}
+export async function nativeMediaEdit(input) {
+  const source = await mediaAsset(id(input?.source));
+  const request = nativeEditRequest(input, source);
+  let marked;
+  try { marked = maskFromRgba(decodePng(Buffer.from(input.mask, "base64"))); }
+  catch (e) { throw Error(e.message === "Mark the part to fix" ? e.message : "The marked region is not a valid image"); }
+  if (request.kind === "image" && source.mime === "image/png") {
+    const size = decodePngSize(await fs.readFile(source.path));
+    if (size && (size.width !== marked.width || size.height !== marked.height)) throw Error("The marked region does not match the image size");
+  }
+  await syncMediaPacks();
+  const status = await nativeMediaStatus();
+  if (!status.available) throw Error(status.supported ? "The bundled media engine is missing; reinstall crackedcode" : "Native media requires Apple silicon and macOS 26 or later");
+  if (!status.regionEdit[request.kind]) throw Error(request.kind === "image" ? "Download FLUX.2 Klein 4B in Models first" : "Download LTX-2.3 Distilled in Models first");
+  const model = request.kind === "image" ? "klein" : "ltx", pack = nativeCatalog.find(p => p.id === model);
+  const maskAsset = await saveAsset(encodePng(marked.width, marked.height, marked.mask.map(v => v * 255), 1), "png", "image/png", "edit-mask");
+  const release = await lock("generation");
+  const job = {
+    id: crypto.randomUUID(), engine: "native", kind: request.kind, model, imageModel: "klein", videoModel: "ltx",
+    prompt: request.prompt, references: [], characterId: null, width: marked.width, height: marked.height,
+    seed: request.seed ?? crypto.randomInt(0, 2147483647), steps: request.kind === "image" ? 4 : 8, shots: [],
+    edit: {source: source.id, sourceMime: source.mime, mask: maskAsset.id, ...(request.kind === "video" ? {startSeconds: request.startSeconds, endSeconds: request.endSeconds} : {})},
+    renderProfile: request.kind === "video" ? {decodeBudgetGB: 12} : undefined,
+    modelSnapshots: [{id: pack.id, files: pack.files.map(({filename, repo, revision, sha256}) => ({filename, repo, revision, sha256}))}],
+    presetVersion: 5, status: "queued", stage: "Starting", ownerPID: process.pid, createdAt: Date.now(), outputs: [],
+  };
+  try { await commitJob(job); } catch (e) { await release(); throw e; }
+  active = { job, child: null, promise: null };
+  active.promise = run(job, []).catch(() => {}).finally(async () => { active = null; await release(); });
+  return job;
+}
+/** Keep a finished fix in history, or discard it and delete its output. */
+export async function nativeMediaEditDecision(input) {
+  const jobId = id(input?.id);
+  if (typeof input.keep !== "boolean") throw Error("Choose keep or discard");
+  const release = await lock("job-" + jobId);
+  try {
+    const job = await read(jobFile(jobId), null);
+    if (!job?.edit) throw Error("Fix not found");
+    if (job.status !== "complete") throw Error("Wait for the fix to finish");
+    if (job.edit.decision) return job;
+    if (input.keep) {
+      job.edit.decision = "kept";
+      await write(jobFile(jobId), job);
+      return job;
+    }
+    await fs.rm(jobFile(jobId), {force: true});
+    for (const a of [...job.outputs.map(a => a.id), job.edit.mask]) await removeAsset(a).catch(() => {});
+    return {id: jobId, discarded: true};
+  } finally { await release(); }
 }
 export async function nativeMediaCancel(jobId) {
   id(jobId);
