@@ -18,26 +18,6 @@
       "sha256": "263c083aa64737a07abfa323c23a23072423c545b954db6b2068a3ec61d95387"
     },
     {
-      "filename": "ltx_core_mlx/color/__init__.py",
-      "size": 98,
-      "sha256": "d3adaffa780413da769f8568e854a2db124522353e2f65c17e5747ba5110be2c"
-    },
-    {
-      "filename": "ltx_core_mlx/color/hlg.py",
-      "size": 1842,
-      "sha256": "80ad01a4a727836afe95bed1ad0397fffb548055ebdcc03b0752724027676ba7"
-    },
-    {
-      "filename": "ltx_core_mlx/color/primaries.py",
-      "size": 2688,
-      "sha256": "761fec4d71719967e1704e03ac5b9ed5531328253c2c783ff1e4ed976e676d1a"
-    },
-    {
-      "filename": "ltx_core_mlx/color/yuv.py",
-      "size": 1323,
-      "sha256": "b8e9a1d5cb06b2ed59d11059802419c8a39c5825abc8b42d7d8d056fe5757d4d"
-    },
-    {
       "filename": "ltx_core_mlx/components/__init__.py",
       "size": 887,
       "sha256": "fd98ec43fbb8fcf722193df14ad6bd42f1cca6de1f35c66555580d1ba26d22dd"
@@ -136,11 +116,6 @@
       "filename": "ltx_core_mlx/guidance/perturbations.py",
       "size": 2900,
       "sha256": "e589ecff085fe5422b3a3d9c31dcb97b4dfbf2c2fb15db32226001ae50bc2e6b"
-    },
-    {
-      "filename": "ltx_core_mlx/hdr.py",
-      "size": 2670,
-      "sha256": "6ca5731003fc75b840ef071ff7675de12edb08709806849aea7221cc94f969e1"
     },
     {
       "filename": "ltx_core_mlx/loader/__init__.py",
@@ -484,48 +459,16 @@
     },
     {
       "filename": "ltx_pipelines_mlx/__init__.py",
-      "size": 3352,
-      "sha256": "7f5c18f0b26ebd3ec56efcb47c1bd5924743bf717100e09500ed0a59bdcc1657"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/__main__.py",
-      "size": 100,
-      "sha256": "f9b843ae26d33c8b23fc25f90a4969921cc4e20c427d28d027592bf66409892d"
+      "size": 399,
+      "sha256": "c3ecb16bb44832bb9c3141e313857ea91359144e1d1bf977bf13ed6d35ab0949",
+      "modified": "Upstream re-exports removed so unused pipelines are not imported",
+      "upstreamSize": 3352,
+      "upstreamSha256": "7f5c18f0b26ebd3ec56efcb47c1bd5924743bf717100e09500ed0a59bdcc1657"
     },
     {
       "filename": "ltx_pipelines_mlx/_base.py",
       "size": 43059,
       "sha256": "7e876d288515c6f85beea78f2b778bfea76175c4f023079e1283d567dcce23b1"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/a2vid_dfr.py",
-      "size": 3217,
-      "sha256": "f690c3527cc7afce021bf2723efea660cb2c3e9a0345b5c3a5ade59a743fa11c"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/a2vid_distilled.py",
-      "size": 7435,
-      "sha256": "6c74e43f8f881a912edd39fa587e1102f2b13207402fbd93ba5b0dc77a122d5d"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/a2vid_two_stage.py",
-      "size": 20048,
-      "sha256": "77083d18754305c3ccab1c22b2d17c43a69e6d584c615af8f952737825fd53a2"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/cli.py",
-      "size": 96246,
-      "sha256": "51f7b18282d5dc4ef8382bbde18b249d29e75bffd5739dd1df5b08a499e8ef7d"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/dfr_layout.py",
-      "size": 9986,
-      "sha256": "3fb25b0a34a633370fe354c456e80f19c3d79ef95fd4c92a9499cb1904432869"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/dfr.py",
-      "size": 77318,
-      "sha256": "e77f4d61fef193c34c2cf4ab5fe4a3d6074263af1777ecb72ac762550d5f7a19"
     },
     {
       "filename": "ltx_pipelines_mlx/distilled.py",
@@ -538,26 +481,6 @@
       "sha256": "df7b9b31ca32e9f43a168ebfacbb9b940ad130a26294111c41423fa2e4b3fbb2"
     },
     {
-      "filename": "ltx_pipelines_mlx/hdr_ic_lora.py",
-      "size": 28483,
-      "sha256": "496c83d6a185f638b8708c8e907f359a280cc6384b3a2681051ce68d70d487ac"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/ic_lora.py",
-      "size": 43791,
-      "sha256": "cd78654ef83e277a299249484f001d2a16a40039fa2b69b17ad3bf48c93a4f9b"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/iclora_utils.py",
-      "size": 8883,
-      "sha256": "31a52caffeb3ec21407a141328bba574d2cab1c1d256acdea7e5e57549c32d53"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/lipdub.py",
-      "size": 18658,
-      "sha256": "34ce08c631d6f9caa98b6df78dab2aae0e46b93c0930f18b0cbd62fc866b9165"
-    },
-    {
       "filename": "ltx_pipelines_mlx/retake.py",
       "size": 32640,
       "sha256": "e886430a5ba751d639904ba7570601787183e7534abcfc6267409809deb4f556"
@@ -566,31 +489,6 @@
       "filename": "ltx_pipelines_mlx/scheduler.py",
       "size": 5313,
       "sha256": "151e527aa222f7c2abcdd2533e39e822dfd1f33b9daf47b432c114c6cd7efa00"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/scripts/__init__.py",
-      "size": 0,
-      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/scripts/calibrate_teacache.py",
-      "size": 7158,
-      "sha256": "3542bde9f906c26f61c8c6a6553ecdfab7a41ecf3b99010317956c732b43b7c5"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/scripts/fit_teacache_poly.py",
-      "size": 7011,
-      "sha256": "aea42caf3d7c65a4433717c508a7e268502a05efaf3572b6ccf6cd14166c0037"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/ti2vid_one_stage.py",
-      "size": 15509,
-      "sha256": "78d74e77a82f2d46b99df732cffd026356a502f97dfb6cd85718672af1b46488"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/ti2vid_two_stages_hq.py",
-      "size": 17041,
-      "sha256": "04ef6e1d2474672cf9558a7a37473eb3355b872f836e7060053efeb81621eb1f"
     },
     {
       "filename": "ltx_pipelines_mlx/ti2vid_two_stages.py",
@@ -633,11 +531,6 @@
       "sha256": "702b93653fa926cc4115743e14b81d3f98be0aa98c6a55c7e3f4946e0bf4706d"
     },
     {
-      "filename": "ltx_pipelines_mlx/utils/hdr_media.py",
-      "size": 14751,
-      "sha256": "1f2e3f6fc57a1b13c877958bee9e3c34a58c869ccb21a5cfa6289a5737636d7e"
-    },
-    {
       "filename": "ltx_pipelines_mlx/utils/helpers.py",
       "size": 12783,
       "sha256": "5f29c9cf0f3c5845499034bcb6c22f6f4ff46eee283549cba4e2e8ff1726aa35"
@@ -671,11 +564,34 @@
       "filename": "ltx_pipelines_mlx/utils/types.py",
       "size": 10005,
       "sha256": "57ce03cd1998d09b3370476fadb8511c8da065417c17780ec82acd091bb6d06a"
-    },
-    {
-      "filename": "ltx_pipelines_mlx/utils/watchdog.py",
-      "size": 1897,
-      "sha256": "99989a56972c1ac68213c90c42bbb624357126a152693cde37987ca6c6e3ddb2"
     }
-  ]
+  ],
+  "pruned": {
+    "reason": "Not imported by crackedcode's video worker (server/training/worker.py, video_region.py, video_continuity.py)",
+    "files": [
+      "ltx_core_mlx/color/__init__.py",
+      "ltx_core_mlx/color/hlg.py",
+      "ltx_core_mlx/color/primaries.py",
+      "ltx_core_mlx/color/yuv.py",
+      "ltx_core_mlx/hdr.py",
+      "ltx_pipelines_mlx/__main__.py",
+      "ltx_pipelines_mlx/a2vid_dfr.py",
+      "ltx_pipelines_mlx/a2vid_distilled.py",
+      "ltx_pipelines_mlx/a2vid_two_stage.py",
+      "ltx_pipelines_mlx/cli.py",
+      "ltx_pipelines_mlx/dfr.py",
+      "ltx_pipelines_mlx/dfr_layout.py",
+      "ltx_pipelines_mlx/hdr_ic_lora.py",
+      "ltx_pipelines_mlx/ic_lora.py",
+      "ltx_pipelines_mlx/iclora_utils.py",
+      "ltx_pipelines_mlx/lipdub.py",
+      "ltx_pipelines_mlx/scripts/__init__.py",
+      "ltx_pipelines_mlx/scripts/calibrate_teacache.py",
+      "ltx_pipelines_mlx/scripts/fit_teacache_poly.py",
+      "ltx_pipelines_mlx/ti2vid_one_stage.py",
+      "ltx_pipelines_mlx/ti2vid_two_stages_hq.py",
+      "ltx_pipelines_mlx/utils/hdr_media.py",
+      "ltx_pipelines_mlx/utils/watchdog.py"
+    ]
+  }
 }
