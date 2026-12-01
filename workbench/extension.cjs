@@ -410,42 +410,6 @@ class AgentView {
             if (!pack) throw new Error("Unknown media model");
             await vscode.env.openExternal(vscode.Uri.parse(pack.source));
           }
-          if (m.command === "media-model-folder") {
-            const selected = await vscode.window.showOpenDialog({
-              title: "Choose ComfyUI checkpoints folder",
-              canSelectFolders: true,
-              canSelectFiles: false,
-              canSelectMany: false,
-            });
-            if (selected?.[0]) {
-              process.env.CRACKEDCODE_MEDIA_MODELS_DIR = selected[0].fsPath;
-              await context.globalState.update(
-                "mediaModelsDirectory",
-                selected[0].fsPath,
-              );
-              this.send("media-refresh");
-            }
-          }
-          if (m.command === "media-model-source")
-            await vscode.env.openExternal(
-              vscode.Uri.parse(backend.mediaModels.mediaModelSource(m.id)),
-            );
-          if (m.command === "media-setup")
-            await vscode.env.openExternal(
-              vscode.Uri.parse("https://www.comfy.org/download"),
-            );
-          if (m.command === "media-runtime") {
-            if (process.platform !== "darwin")
-              throw new Error(
-                "Start ComfyUI locally, then connect its endpoint",
-              );
-            const { execFile } = require("node:child_process");
-            await new Promise((resolve, reject) =>
-              execFile("/usr/bin/open", ["-a", "ComfyUI"], (e) =>
-                e ? reject(new Error("Install ComfyUI first")) : resolve(),
-              ),
-            );
-          }
           if (m.command === "media-export") {
             const a = await backend.media.mediaAsset(m.id);
             const target = await vscode.window.showSaveDialog({
@@ -702,7 +666,6 @@ async function activate(ctx) {
   backend.media = await load("media.mjs");
   backend.nativeMedia = await load("native-media.mjs");
   backend.characterTraining = await load("character-training.mjs");
-  backend.mediaModels = await load("media-models.mjs");
   backend.modelLibrary = await load("model-library.mjs");
   backend.hub = await load("hub-access.mjs");
   const syncHubAccount = async () => backend.hub.setHubToken(await context.secrets.get("huggingFaceReadToken"));
@@ -710,9 +673,6 @@ async function activate(ctx) {
   context.subscriptions.push(context.secrets.onDidChange(e => {
     if(e.key === "huggingFaceReadToken") syncHubAccount().catch(()=>backend.hub.setHubToken(""));
   }));
-  const savedMediaModels = context.globalState.get("mediaModelsDirectory");
-  if (savedMediaModels)
-    process.env.CRACKEDCODE_MEDIA_MODELS_DIR = savedMediaModels;
   server = await api.startServer();
   endpoint = "http://127.0.0.1:" + server.address().port;
   token = (await request("/api/bootstrap")).clientToken;

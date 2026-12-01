@@ -1,9 +1,10 @@
-// Local protocol fixtures; actual SDXL/SVD inference is verified separately in native acceptance.
+// Local protocol fixtures for media history and assets.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
 import fs from "node:fs/promises";
 import path from "node:path";
+import crypto from "node:crypto";
 process.env.CRACKEDCODE_MEDIA_DIR = await fs.mkdtemp(
   path.resolve(".tmp/media-test-"),
 );
@@ -15,51 +16,13 @@ const png = Buffer.from(
 );
 let phase = "pending",
   promptId,
-  actions = [],
-  fail = false;
-const nodes = Object.fromEntries(
-  [
-    "CheckpointLoaderSimple",
-    "CLIPTextEncode",
-    "EmptyLatentImage",
-    "KSampler",
-    "VAEDecode",
-    "SaveImage",
-    "ImageOnlyCheckpointLoader",
-    "SVD_img2vid_Conditioning",
-    "VideoLinearCFGGuidance",
-    "LoadImage",
-    "CreateVideo",
-    "SaveVideo",
-  ].map((k) => [
-    k,
-    { input: { required: { ckpt_name: [["local.safetensors"]] } } },
-  ]),
-);
+  actions = [];
 const server = http.createServer(async (req, res) => {
   let raw = "";
   for await (const b of req) raw += b;
   const body = raw ? JSON.parse(raw) : {};
   res.setHeader("Content-Type", "application/json");
   const u = new URL(req.url, "http://localhost");
-  if (u.pathname === "/system_stats")
-    return res.end(
-      JSON.stringify({
-        system: { comfyui_version: "0.20.1" },
-        devices: [{ vram_total: 32 * 1024 ** 3, vram_free: 32 * 1024 ** 3 }],
-      }),
-    );
-  if (u.pathname === "/object_info") return res.end(JSON.stringify(nodes));
-  if (u.pathname === "/prompt") {
-    if (fail) {
-      res.writeHead(400);
-      return res.end(
-        JSON.stringify({ error: { message: "Invalid checkpoint" } }),
-      );
-    }
-    promptId = body.prompt_id || "runtime-" + Date.now();
-    return res.end(JSON.stringify({ prompt_id: promptId }));
-  }
   if (u.pathname.startsWith("/history/"))
     return res.end(
       JSON.stringify(
@@ -132,16 +95,27 @@ test.after(async () => {
     force: true,
   });
 });
-const input = {
-  kind: "image",
-  model: "local.safetensors",
-  prompt: "a lighthouse",
-  negative: "",
-  width: 512,
-  height: 512,
-  seed: 42,
-  steps: 8,
-};
+// New generations are native; these jobs come from older ComfyUI versions.
+async function legacyJob() {
+  const id = crypto.randomUUID();
+  promptId = "runtime-" + id;
+  const job = {
+    id,
+    kind: "image",
+    model: "local.safetensors",
+    prompt: "a lighthouse",
+    endpoint,
+    runtimeVersion: "0.20.1",
+    createdAt: Date.now(),
+    status: "queued",
+    outputs: [],
+    promptId,
+  };
+  const dir = path.join(process.env.CRACKEDCODE_MEDIA_DIR, "jobs");
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, id + ".json"), JSON.stringify(job));
+  return job;
+}
 test("local endpoint validation rejects remote servers, credentials, paths and redirect-style endpoints", () => {
   assert.equal(m.localMediaEndpoint(endpoint), endpoint);
   for (const u of [
@@ -153,33 +127,8 @@ test("local endpoint validation rejects remote servers, credentials, paths and r
   ])
     assert.throws(() => m.localMediaEndpoint(u));
 });
-test("fixed generation graphs bound memory dimensions and never accept arbitrary executable nodes", () => {
-  const g = m.mediaGraph(input, "job");
-  assert.equal(g["7"].class_type, "SaveImage");
-  assert.equal(g["5"].inputs.seed, 42);
-  for (const v of [
-    { ...input, width: 4000 },
-    { ...input, seed: -1 },
-    { ...input, steps: 99 },
-    { ...input, prompt: "" },
-  ])
-    assert.throws(() => m.mediaGraph(v, "job"));
-  const video = m.mediaGraph(
-    { ...input, kind: "video", runtimeImage: "source.png", frames: 14, fps: 6 },
-    "job",
-  );
-  assert.equal(video["8"].class_type, "SaveVideo");
-  assert.equal(video["3"].inputs.video_frames, 14);
-  assert.throws(() =>
-    m.mediaGraph({ ...input, kind: "video", frames: 500 }, "job"),
-  );
-});
-test("queue, completion, durable output and restart work without the runtime", async () => {
-  await m.mediaSettings(endpoint);
-  const s = await m.mediaStatus(true);
-  assert.ok(s.image && s.video);
-  const j = await m.mediaGenerate(input);
-  assert.equal(j.status, "queued");
+test("legacy jobs complete, keep their output and survive a restart", async () => {
+  const j = await legacyJob();
   phase = "running";
   assert.equal((await m.mediaList()).jobs[0].status, "running");
   phase = "done";
@@ -197,19 +146,9 @@ test("queue, completion, durable output and restart work without the runtime", a
   );
   await assert.rejects(m.mediaAsset("../private"), /Invalid media ID/);
 });
-test("runtime validation errors fail visibly and do not masquerade as a queued generation", async () => {
-  fail = true;
-  await assert.rejects(m.mediaGenerate(input), /Invalid checkpoint/);
-  fail = false;
-  assert.ok(
-    (await m.mediaList()).jobs.some(
-      (j) => j.status === "failed" && j.error === "Invalid checkpoint",
-    ),
-  );
-});
 test("cancellation targets only this prompt and never sends a global interrupt", async () => {
   phase = "pending";
-  const j = await m.mediaGenerate(input);
+  const j = await legacyJob();
   phase = "running";
   await m.mediaCancel(j.id);
   const action = actions.find((a) => a.route === "interrupt");

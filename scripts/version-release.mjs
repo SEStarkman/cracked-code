@@ -1,15 +1,10 @@
 import fs from "node:fs/promises";
-import { compare, version } from "../updates/protocol.mjs";
+import { compareVersions } from "../server/release-check.mjs";
 const next = process.argv[2];
-version(next);
 const pkg = JSON.parse(await fs.readFile("package.json", "utf8"));
-if (compare(next, pkg.version) <= 0)
+if (compareVersions(next, pkg.version) <= 0)
   throw Error("Choose a higher unused desktop version");
-for (const file of [
-  "package.json",
-  "workbench/package.json",
-  "ci/desktop-release.json",
-]) {
+for (const file of ["package.json", "workbench/package.json"]) {
   const x = JSON.parse(await fs.readFile(file, "utf8"));
   x.version = next;
   await fs.writeFile(file, JSON.stringify(x, null, 2) + "\n");
