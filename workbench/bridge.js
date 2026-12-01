@@ -237,5 +237,4 @@
     },
     true,
   );
-  host.postMessage({ type: "ready" });
 })();

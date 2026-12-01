@@ -13,8 +13,6 @@ let server,
   endpoint,
   context,
   provider,
-  history,
-  library,
   output;
 const changed = new vscode.EventEmitter();
 const modelChanged = new vscode.EventEmitter();
@@ -357,9 +355,9 @@ class AgentView {
           }
           if (m.command === "library-open")
             await vscode.commands.executeCommand("crackedcode.library");
-          if (m.command === "library-app-download")
+          if (m.command === "library-reinstall")
             await vscode.env.openExternal(
-              vscode.Uri.parse(backend.release.repository + "/releases/latest"),
+              vscode.Uri.parse(backend.release.repository + "#install"),
             );
           if (m.command === "library-account") {
             if (backend.hub.hubConnected()) {

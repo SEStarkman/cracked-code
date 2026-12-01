@@ -10,7 +10,6 @@ import { progressTracker, EMERGENCY_STEPS } from "./progress.mjs";
 import { completion } from "./completion.mjs";
 import { state, persist, id, sessionById } from "./state.mjs";
 import { loadModel } from "./models.mjs";
-import { readFile } from "./workspace.mjs";
 import { definitions, executeTool, commandSandboxAvailable } from "./tools.mjs";
 import {
   allowCommand,

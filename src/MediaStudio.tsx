@@ -1,7 +1,7 @@
 import CharacterStudio from "./CharacterStudio";
 import RegionEditor, { type RegionFix } from "./RegionEditor";
 import { useEffect, useRef, useState } from "react";
-import { api, post, setToken } from "./api";
+import { api, post } from "./api";
 import {
   ImageIcon,
   Film,
@@ -201,9 +201,6 @@ export default function MediaStudio() {
     let alive = true;
     (async () => {
       try {
-        const b = await api("/bootstrap");
-        if (!alive) return;
-        setToken(b.clientToken);
         await refresh();
         if (alive) {
           setReady(true);

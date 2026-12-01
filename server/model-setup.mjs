@@ -161,7 +161,7 @@ async function prepare(repo, meta, format, task) {
     );
   if (selected === "GGUF" && !(await assetStatus()).runtime)
     throw Error(
-      "The bundled llama.cpp engine is missing. Install the complete crackedcode Mac app and retry.",
+      "The bundled llama.cpp engine is missing. Reinstall crackedcode and retry.",
     );
   const projectors = siblings
     .filter((f) => /mmproj.*\.gguf$/i.test(f.rfilename))

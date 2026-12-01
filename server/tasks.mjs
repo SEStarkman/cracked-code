@@ -2,28 +2,16 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
-import { state, persist, dataDir, sessionById } from "./state.mjs";
+import { state, persist, dataDir } from "./state.mjs";
 import { readFile, resolveFile, saveFile, hash } from "./workspace.mjs";
+import { readJSON, writeJSON } from "./json-file.mjs";
 const valid = (id) => typeof id === "string" && /^[a-f0-9-]{36}$/.test(id);
 const journal = (id) => {
   if (!valid(id)) throw Error("Invalid task");
   return path.join(dataDir, "checkpoints", id + ".json");
 };
-async function readJournal(id) {
-  try {
-    return JSON.parse(await fs.readFile(journal(id), "utf8"));
-  } catch (e) {
-    if (e.code === "ENOENT") return { changes: [] };
-    throw e;
-  }
-}
-async function writeJournal(id, data) {
-  const file = journal(id);
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const temp = file + "." + randomUUID() + ".tmp";
-  await fs.writeFile(temp, JSON.stringify(data), { mode: 0o600 });
-  await fs.rename(temp, file);
-}
+const readJournal = (id) => readJSON(journal(id), { changes: [] });
+const writeJournal = (id, data) => writeJSON(journal(id), data);
 export function findTask(id) {
   for (const session of state.sessions) {
     const task = session.tasks?.find((t) => t.id === id);

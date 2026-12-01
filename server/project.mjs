@@ -5,6 +5,7 @@ import path from "node:path";
 import ignore from "ignore";
 import { dataDir } from "./state.mjs";
 import { readFile, hash, ignored, sensitive } from "./workspace.mjs";
+import { readCache as read, writeJSON as write } from "./json-file.mjs";
 const textFile =
   /\.(?:[cm]?[jt]sx?|py|rs|go|java|kt|swift|c|cc|cpp|h|hpp|cs|rb|php|sh|sql|json|toml|ya?ml|md|txt|html|css|vue|svelte)$/i;
 // Generated or cache folders that are rarely committed but often missing from .gitignore.
@@ -40,17 +41,6 @@ export const LIMITS = {
 const pending = new Map();
 const memory = new Map();
 const watchers = new Map();
-const read = (file, fallback) =>
-  fs
-    .readFile(file, "utf8")
-    .then(JSON.parse)
-    .catch(() => fallback);
-async function write(file, value) {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const temp = file + "." + process.pid + ".tmp";
-  await fs.writeFile(temp, JSON.stringify(value), { mode: 0o600 });
-  await fs.rename(temp, file);
-}
 export function extractSymbols(content) {
   const symbols = [],
     imports = [];

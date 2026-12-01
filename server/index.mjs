@@ -1,4 +1,4 @@
-import { findTask, inspectTask, rollbackTask } from "./tasks.mjs";
+import { inspectTask, rollbackTask } from "./tasks.mjs";
 import { projectContext, warmWorkspace } from "./project.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { setupRepository } from "./model-setup.mjs";
@@ -31,6 +31,7 @@ import {
   nativeMediaSelect,
   nativeMediaInstall,
   nativeMediaPause,
+  nativeCatalog,
   nativeMediaList,
   nativeMediaCharacter,
   nativeMediaGenerate,
@@ -285,7 +286,7 @@ export function createServer() {
               cancelDownloads();
               libraryPauseAll();
               characterTrainingPauseSetup();
-              for (const id of ["klein", "wan"]) nativeMediaPause(id);
+              for (const pack of nativeCatalog) nativeMediaPause(pack.id);
             }
           }
           persist();

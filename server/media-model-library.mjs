@@ -28,21 +28,11 @@ import {
   ltxConfigSupported,
   validMediaPack,
 } from "./media-pipelines.mjs";
+import { readCache as read, writeJSON as write } from "./json-file.mjs";
 const root = path.join(mediaDir, "native/library"),
   pending = new Map(),
   recent = new Map();
 const hash = (v) => crypto.createHash("sha256").update(v).digest("hex");
-const read = (p, d) =>
-  fs
-    .readFile(p, "utf8")
-    .then(JSON.parse)
-    .catch(() => d);
-async function write(p, v) {
-  await fs.mkdir(path.dirname(p), { recursive: true });
-  const t = p + "." + crypto.randomUUID() + ".tmp";
-  await fs.writeFile(t, JSON.stringify(v), { mode: 0o600 });
-  await fs.rename(t, p);
-}
 async function environment() {
   await fs.mkdir(root, { recursive: true });
   const active = modelStatus().active?.id,
