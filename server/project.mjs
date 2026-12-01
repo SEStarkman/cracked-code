@@ -187,7 +187,11 @@ export async function indexProject(workspace) {
       const key = duplicateKey(p.git);
       if (key && seen.has(key)) {
         skipped.push({ path: p.path, reason: "duplicate clone" });
-        projects.push({ name: p.name, path: p.path, duplicateOf: seen.get(key) });
+        projects.push({
+          name: p.name,
+          path: p.path,
+          duplicateOf: seen.get(key),
+        });
         continue;
       }
       if (key) seen.set(key, p.path);
@@ -262,7 +266,11 @@ export async function indexProject(workspace) {
     // Each project gets a fair share of what is left, so one large repository
     // cannot use the whole budget of a parent folder.
     const active = projects.filter((p) => !p.duplicateOf);
-    let left = { files: LIMITS.files, visits: LIMITS.visits, bytes: LIMITS.bytes };
+    let left = {
+      files: LIMITS.files,
+      visits: LIMITS.visits,
+      bytes: LIMITS.bytes,
+    };
     const share = (n) => ({
       maxFiles: Math.max(1, Math.floor(left.files / n)),
       maxVisits: Math.max(1, Math.floor(left.visits / n)),

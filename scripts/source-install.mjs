@@ -63,9 +63,13 @@ if (process.argv.includes("--start")) {
     const base = buildBase([path.join(repo, ".tmp"), os.tmpdir()]);
     await fs.mkdir(base, { recursive: true });
     work = await fs.mkdtemp(path.join(base, "editor-build-"));
-    await run(process.execPath, [npm, "ci", "--include=dev", "--no-fund", "--no-audit"], {
-      cwd: repo,
-    });
+    await run(
+      process.execPath,
+      [npm, "ci", "--include=dev", "--no-fund", "--no-audit"],
+      {
+        cwd: repo,
+      },
+    );
     await run(process.execPath, [npm, "run", "build"], { cwd: repo });
     const { dir } = await buildWorkbench(repo, work);
     candidate = path.join(root, "builds", version + "-" + randomUUID());

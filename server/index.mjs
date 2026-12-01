@@ -1,9 +1,12 @@
-import {findTask,inspectTask,rollbackTask} from "./tasks.mjs";
-import {projectContext, warmWorkspace} from "./project.mjs";
+import { findTask, inspectTask, rollbackTask } from "./tasks.mjs";
+import { projectContext, warmWorkspace } from "./project.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { setupRepository } from "./model-setup.mjs";
-import { hubConnected,hubSession } from "./hub-access.mjs";
-import {mediaLibraryRepository,mediaLibraryInstall} from "./media-model-library.mjs";
+import { hubConnected, hubSession } from "./hub-access.mjs";
+import {
+  mediaLibraryRepository,
+  mediaLibraryInstall,
+} from "./media-model-library.mjs";
 import {
   downloadRepositoryFiles,
   librarySearch,
@@ -154,8 +157,8 @@ export function createServer() {
             200,
             await characterTrainingResume((await body(req)).id),
           );
-        if(route === "/api/media/native/selection" && method === "POST")
-          return json(res,200,await nativeMediaSelect(await body(req)));
+        if (route === "/api/media/native/selection" && method === "POST")
+          return json(res, 200, await nativeMediaSelect(await body(req)));
         if (route === "/api/media/native/status" && method === "GET")
           return json(res, 200, await nativeMediaDownloads());
         if (route === "/api/media/native/install" && method === "POST")
@@ -167,7 +170,11 @@ export function createServer() {
         if (route === "/api/media/native/jobs" && method === "POST")
           return json(res, 200, await nativeMediaGenerate(await body(req)));
         if (route === "/api/media/native/edits" && method === "POST")
-          return json(res, 200, await nativeMediaEdit(await body(req, 24 * 1024 ** 2)));
+          return json(
+            res,
+            200,
+            await nativeMediaEdit(await body(req, 24 * 1024 ** 2)),
+          );
         if (route === "/api/media/native/edits/decision" && method === "POST")
           return json(res, 200, await nativeMediaEditDecision(await body(req)));
         if (route === "/api/media/open" && method === "POST") {
@@ -233,15 +240,22 @@ export function createServer() {
             }),
           );
         if (method === "POST" && route === "/api/model-library/files")
-          return json(res,200,await repositoryFiles(await body(req)));
+          return json(res, 200, await repositoryFiles(await body(req)));
         if (method === "POST" && route === "/api/model-library/download-files")
-          return json(res,200,await downloadRepositoryFiles(await body(req)));
+          return json(res, 200, await downloadRepositoryFiles(await body(req)));
         if (method === "POST" && route === "/api/model-library/setup")
-          return json(res,200,await setupRepository(await body(req)));
-        if(route === "/api/model-library/media/repository" && method === "POST")
-          return json(res,200,await mediaLibraryRepository(await body(req)));
-        if(route === "/api/model-library/media/install" && method === "POST")
-          return json(res,200,await mediaLibraryInstall((await body(req)).id));
+          return json(res, 200, await setupRepository(await body(req)));
+        if (
+          route === "/api/model-library/media/repository" &&
+          method === "POST"
+        )
+          return json(res, 200, await mediaLibraryRepository(await body(req)));
+        if (route === "/api/model-library/media/install" && method === "POST")
+          return json(
+            res,
+            200,
+            await mediaLibraryInstall((await body(req)).id),
+          );
         if (route === "/api/model-library/repository" && method === "GET")
           return json(
             res,
@@ -251,7 +265,11 @@ export function createServer() {
         if (route === "/api/model-library/plan" && method === "POST")
           return json(res, 200, await libraryPlan(await body(req)));
         if (route === "/api/model-library/jobs" && method === "GET")
-          return json(res, 200, { jobs: await libraryJobs(), connected:hubConnected(), hubSession:hubSession() });
+          return json(res, 200, {
+            jobs: await libraryJobs(),
+            connected: hubConnected(),
+            hubSession: hubSession(),
+          });
         if (route === "/api/model-library/install" && method === "POST")
           return json(res, 200, await libraryInstall((await body(req)).id));
         if (route === "/api/model-library/pause" && method === "POST") {
@@ -408,14 +426,22 @@ export function createServer() {
             return;
           }
         }
-        if(route==="/api/project/context"&&method==="GET")
-          return json(res,200,await projectContext(state.workspace,u.searchParams.get("q")||""));
-        if(route==="/api/tasks/rollback"&&method==="POST"){
-          if(currentRun)throw Error("Stop the agent before restoring a checkpoint");
-          return json(res,200,await rollbackTask((await body(req)).id));
+        if (route === "/api/project/context" && method === "GET")
+          return json(
+            res,
+            200,
+            await projectContext(
+              state.workspace,
+              u.searchParams.get("q") || "",
+            ),
+          );
+        if (route === "/api/tasks/rollback" && method === "POST") {
+          if (currentRun)
+            throw Error("Stop the agent before restoring a checkpoint");
+          return json(res, 200, await rollbackTask((await body(req)).id));
         }
-        if(/^\/api\/tasks\/[a-f0-9-]{36}$/.test(route)&&method==="GET")
-          return json(res,200,await inspectTask(route.split("/").at(-1)));
+        if (/^\/api\/tasks\/[a-f0-9-]{36}$/.test(route) && method === "GET")
+          return json(res, 200, await inspectTask(route.split("/").at(-1)));
         if (route === "/api/agent" && method === "POST") {
           const b = await body(req);
           if (checkingModel)
@@ -457,7 +483,8 @@ export function createServer() {
           const b = method === "POST" ? await body(req) : {};
           const sid = b.sessionId || u.searchParams.get("session");
           const workspace = sid ? sessionById(sid).workspace : state.workspace;
-          if (method === "GET") return json(res, 200, commandSettings(workspace));
+          if (method === "GET")
+            return json(res, 200, commandSettings(workspace));
           if (method === "POST")
             return json(res, 200, updateCommandSettings(workspace, b));
         }
@@ -529,10 +556,7 @@ export function createServer() {
 export async function startServer() {
   const server = createServer();
   // The editor posts its folder right after startup; warm whichever is current then.
-  setTimeout(
-    () => warmWorkspace(state.workspace).catch(() => {}),
-    500,
-  ).unref();
+  setTimeout(() => warmWorkspace(state.workspace).catch(() => {}), 500).unref();
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(

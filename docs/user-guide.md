@@ -4,18 +4,18 @@
 
 Use **File → Open Folder**, then trust only projects you intend to work with. Editor tabs, split panes, search, Git, terminal, debugging and shortcuts come from Code - OSS. Compatible extensions can be installed from Open VSX or a VSIX; proprietary Microsoft/Cursor services are not included.
 
-| Shortcut on macOS | Action |
-| --- | --- |
-| ⌘P | Open file |
-| ⇧⌘P | Command palette |
-| ⌘S | Save |
-| ⌘B / ⌥⌘B | Toggle left / right sidebar |
-| ⌘\ | Split editor |
-| ⇧⌘F | Search project |
-| ⌃` | Toggle terminal |
-| ⌘L / ⌘I | Focus agent |
-| ⇧⌘L | Add selected code to the agent |
-| ⌥⌘M | Manage models |
+| Shortcut on macOS | Action                         |
+| ----------------- | ------------------------------ |
+| ⌘P                | Open file                      |
+| ⇧⌘P               | Command palette                |
+| ⌘S                | Save                           |
+| ⌘B / ⌥⌘B          | Toggle left / right sidebar    |
+| ⌘\                | Split editor                   |
+| ⇧⌘F               | Search project                 |
+| ⌃`                | Toggle terminal                |
+| ⌘L / ⌘I           | Focus agent                    |
+| ⇧⌘L               | Add selected code to the agent |
+| ⌥⌘M               | Manage models                  |
 
 Customize bindings in Keyboard Shortcuts. Cmd+C in the agent copies selected text through the native clipboard bridge; response/code copy buttons are also available.
 

@@ -40,7 +40,11 @@ const subcommands =
 export function isCompound(command) {
   return /[;&|<>`$\\(){}\n\r]/.test(command);
 }
-const tokens = (command) => command.trim().split(/[ \t]+/).filter(Boolean);
+const tokens = (command) =>
+  command
+    .trim()
+    .split(/[ \t]+/)
+    .filter(Boolean);
 // A leading NAME=value assignment changes how the following program runs.
 const assigns = (command) => /^[A-Za-z_][\w]*=/.test(tokens(command)[0] || "");
 function startsWith(command, prefix) {
@@ -130,7 +134,9 @@ export function allowCommand(workspace, kind, value) {
     if (isCompound(p) || assigns(p) || p.length > 300)
       throw Error("A prefix must be a single command without operators");
     if (isDenied(s.denylist, p))
-      throw Error("Denied commands always ask. Remove it from the denylist first.");
+      throw Error(
+        "Denied commands always ask. Remove it from the denylist first.",
+      );
     if (!s.prefixes.includes(p)) s.prefixes = [...s.prefixes, p].slice(-LIMIT);
   } else throw Error("Unknown approval type");
   return save(s);

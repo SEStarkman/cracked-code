@@ -66,13 +66,30 @@ export type Chat = {
   updatedAt: number;
 };
 export type CodingTask = {
-  id:string; objective:string; status:string; verification?:string; turnIds:string[];
-  plan:string[]; changes:{path:string;status:string;rollbackBlocked?:string}[];
-  checks:{id:string;command:string;status:string;output?:string;exitCode?:number;stale?:boolean}[];
-  contextFiles?:{path:string;hash:string;line:number}[];
-  context?:{inputTokens:number;outputTokens:number;contextTokens:number;removedMessages:number};
-  index?:{files:number;limited:boolean};
-  rollback?:{status:string;error?:string};
+  id: string;
+  objective: string;
+  status: string;
+  verification?: string;
+  turnIds: string[];
+  plan: string[];
+  changes: { path: string; status: string; rollbackBlocked?: string }[];
+  checks: {
+    id: string;
+    command: string;
+    status: string;
+    output?: string;
+    exitCode?: number;
+    stale?: boolean;
+  }[];
+  contextFiles?: { path: string; hash: string; line: number }[];
+  context?: {
+    inputTokens: number;
+    outputTokens: number;
+    contextTokens: number;
+    removedMessages: number;
+  };
+  index?: { files: number; limited: boolean };
+  rollback?: { status: string; error?: string };
 };
 export type Model = {
   toolCheck?: { passed: boolean; detail: string; checkedAt: number };

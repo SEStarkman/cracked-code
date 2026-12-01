@@ -52,7 +52,8 @@ test(
     const run = (command) =>
       commandRun(root, command, new AbortController().signal, () => {});
     try {
-      const curl = (port) => `curl -s -m 3 http://127.0.0.1:${port}/ || echo blocked`;
+      const curl = (port) =>
+        `curl -s -m 3 http://127.0.0.1:${port}/ || echo blocked`;
       assert.match((await run(curl(api.address().port))).output, /blocked/);
       assert.match((await run(curl(dev.address().port))).output, /reached/);
       assert.match((await run("cat app/.env.local")).output, /not permitted/);

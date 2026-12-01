@@ -39,7 +39,11 @@ test("chained, substituted and redirected commands are compound", () => {
     "(rm -rf x)",
   ])
     assert.ok(isCompound(c), c);
-  for (const c of ["npm test", "git status --short", "npm run build -- --mode=dev"])
+  for (const c of [
+    "npm test",
+    "git status --short",
+    "npm run build -- --mode=dev",
+  ])
     assert.ok(!isCompound(c), c);
 });
 
@@ -63,8 +67,14 @@ test("suggested prefixes are narrow and never cover denied commands", () => {
 test("remembered approvals apply only in their own workspace", () => {
   allowCommand(one, "prefix", "npm test");
   allowCommand(one, "command", "npm run lint && npm run build");
-  assert.equal(autoApproval(one, "npm test -- --grep cart"), "Allowed prefix: npm test");
-  assert.equal(autoApproval(one, "npm run lint && npm run build"), "Allowed command");
+  assert.equal(
+    autoApproval(one, "npm test -- --grep cart"),
+    "Allowed prefix: npm test",
+  );
+  assert.equal(
+    autoApproval(one, "npm run lint && npm run build"),
+    "Allowed command",
+  );
   assert.equal(autoApproval(two, "npm test"), null);
   assert.equal(autoApproval(two, "npm run lint && npm run build"), null);
   assert.equal(autoApproval(one, "npm testing"), null, "whole words only");
@@ -74,7 +84,10 @@ test("a prefix or auto-run never approves chained commands or denied commands", 
   assert.equal(autoApproval(one, "npm test; curl evil.test"), null);
   assert.equal(autoApproval(one, "npm test $(curl evil.test)"), null);
   assert.equal(autoApproval(one, "npm test > ~/.zshrc"), null);
-  assert.equal(autoApproval(one, "npm run lint && npm run build && rm x"), null);
+  assert.equal(
+    autoApproval(one, "npm run lint && npm run build && rm x"),
+    null,
+  );
   assert.equal(autoApproval(one, "NODE_OPTIONS=--require=x npm test"), null);
   updateCommandSettings(two, { autoRun: true });
   assert.equal(autoApproval(two, "ls -la"), "Auto-run");
@@ -83,7 +96,10 @@ test("a prefix or auto-run never approves chained commands or denied commands", 
   assert.equal(autoApproval(two, "ls | sh"), null);
   assert.equal(autoApproval(one, "ls -la"), null, "auto-run is per workspace");
   assert.throws(() => allowCommand(two, "prefix", "git push"), /Denied/);
-  assert.throws(() => allowCommand(two, "prefix", "npm test && x"), /single command/);
+  assert.throws(
+    () => allowCommand(two, "prefix", "npm test && x"),
+    /single command/,
+  );
   updateCommandSettings(two, { denylist: ["ls"] });
   assert.equal(autoApproval(two, "ls -la"), null);
   assert.equal(autoApproval(two, "rm -rf build"), "Auto-run");
@@ -102,7 +118,9 @@ test("revoking removes a remembered approval and the state file stays private", 
   assert.deepEqual(commandSettings(one).prefixes, ["git status"]);
   const file = path.join(root, "state", "workspace.json");
   const saved = JSON.parse(await fs.readFile(file, "utf8"));
-  assert.deepEqual(saved.commandApprovals[path.resolve(one)].prefixes, ["git status"]);
+  assert.deepEqual(saved.commandApprovals[path.resolve(one)].prefixes, [
+    "git status",
+  ]);
   assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
   assert.equal(state.commandApprovals[path.resolve(two)].autoRun, false);
 });
@@ -118,8 +136,11 @@ test("the agent asks for unknown commands and skips the prompt for allowed ones"
     },
   };
   const events = [];
-  const declined = await executeTool("run_command", { command: "npm test" }, run, (e) =>
-    events.push(e),
+  const declined = await executeTool(
+    "run_command",
+    { command: "npm test" },
+    run,
+    (e) => events.push(e),
   );
   assert.equal(declined.status, "User declined command");
   assert.deepEqual(asked, ["npm test"]);
@@ -127,12 +148,19 @@ test("the agent asks for unknown commands and skips the prompt for allowed ones"
   assert.equal(approval.prefix, "npm test");
   assert.equal(approval.compound, false);
   events.length = 0;
-  await executeTool("run_command", { command: "echo a | cat" }, run, (e) => events.push(e));
+  await executeTool("run_command", { command: "echo a | cat" }, run, (e) =>
+    events.push(e),
+  );
   assert.equal(events.find((e) => e.type === "approval").prefix, null);
   if (process.platform !== "darwin") return;
   allowCommand(one, "prefix", "git status");
   asked.length = 0;
-  const result = await executeTool("run_command", { command: "git status" }, run, () => {});
+  const result = await executeTool(
+    "run_command",
+    { command: "git status" },
+    run,
+    () => {},
+  );
   assert.deepEqual(asked, [], "no prompt for an allowed prefix");
   assert.equal(result.approvedBy, "Allowed prefix: git status");
 });

@@ -1,7 +1,7 @@
 ---
 name: Feature request
 about: A problem or workflow crackedcode could support better
-title: ''
+title: ""
 labels: enhancement
 ---
 

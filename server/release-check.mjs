@@ -26,11 +26,16 @@ export function qualifiedRelease(value) {
   const version = tag.slice(1);
   parts(version);
   const releasePage = repository + "/releases/tag/" + tag;
-  if (value.draft !== false || value.prerelease !== false || value.html_url !== releasePage)
+  if (
+    value.draft !== false ||
+    value.prerelease !== false ||
+    value.html_url !== releasePage
+  )
     throw Error("Invalid public stable release");
-  const commit=value.target_commitish;
-  if (!/^[a-f0-9]{40}$/.test(commit || "")) throw Error("The release must target an exact source commit");
-  return {version,commit,releasePage};
+  const commit = value.target_commitish;
+  if (!/^[a-f0-9]{40}$/.test(commit || ""))
+    throw Error("The release must target an exact source commit");
+  return { version, commit, releasePage };
 }
 export function createReleaseChecker({
   currentVersion,
@@ -75,7 +80,10 @@ export function createReleaseChecker({
             now() - (state.get("releaseCheckAt") || 0) < 24 * 60 * 60 * 1000)
         )
           return;
-        if (!["darwin","linux","win32"].includes(platform) || !["arm64","x64"].includes(arch))
+        if (
+          !["darwin", "linux", "win32"].includes(platform) ||
+          !["arm64", "x64"].includes(arch)
+        )
           return manual ? ["unsupported"] : undefined;
         // Persist attempts too, so network failures do not cause a request on every restart.
         await state.update("releaseCheckAt", now());

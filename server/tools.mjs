@@ -48,11 +48,15 @@ export async function safeURL(value, { local = false } = {}) {
   if (isLocal) {
     if (!local) throw new Error("Local network URL is not allowed here");
     const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
-    if (apiPorts.has(port)) throw new Error("This app's own API is not allowed");
+    if (apiPorts.has(port))
+      throw new Error("This app's own API is not allowed");
     return u;
   }
   const addresses = await dns.lookup(h, { all: true });
-  if (!addresses.length || addresses.some(({ address }) => privateAddress(address)))
+  if (
+    !addresses.length ||
+    addresses.some(({ address }) => privateAddress(address))
+  )
     throw new Error("Private network addresses are not allowed");
   return u;
 }
@@ -61,7 +65,10 @@ export async function safeURL(value, { local = false } = {}) {
 function publicLookup(hostname, options, callback) {
   dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
     if (error) return callback(error);
-    if (!addresses.length || addresses.some(({ address }) => privateAddress(address)))
+    if (
+      !addresses.length ||
+      addresses.some(({ address }) => privateAddress(address))
+    )
       return callback(new Error("Private network addresses are not allowed"));
     if (options.all) callback(null, addresses);
     else callback(null, addresses[0].address, addresses[0].family);
@@ -398,7 +405,10 @@ export async function commandRun(
   emit,
   { timeoutMs = 60000 } = {},
 ) {
-  if (!commandSandboxAvailable) throw Error("Agent shell commands require the macOS command sandbox. Run project commands in the editor terminal on this platform.");
+  if (!commandSandboxAvailable)
+    throw Error(
+      "Agent shell commands require the macOS command sandbox. Run project commands in the editor terminal on this platform.",
+    );
   if (typeof command !== "string" || command.length > 3000)
     throw new Error("Invalid command");
   const cache = path.join(dataDir, "command-cache");

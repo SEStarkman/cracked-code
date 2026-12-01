@@ -8,6 +8,7 @@ For the native editor, follow the [source install](README.md#install) and the [p
 
 ```sh
 npm ci
+npm run format
 npm run check
 npm test
 npm run build
@@ -25,7 +26,7 @@ The one-line installers are `scripts/install.sh` and `scripts/install.ps1`; the 
 - Add or update a test for a concrete uncovered failure. Keep permission, persistence, compatibility and release checks; avoid assertions that merely repeat implementation details.
 - Use the existing Node test runner. Fast tests use isolated fixtures and mocks where appropriate; they do not certify real model quality or a fresh native installation.
 - Verify affected native behavior on macOS. Use isolated profiles; never run acceptance against a personal profile.
-- Run `npm run check`, `npm test`, `npm run build` and `git diff --check` before a PR.
+- Run `npm run format`, `npm run check`, `npm test`, `npm run build` and `git diff --check` before a PR.
 - Explain behavior, validation and remaining limitations in the PR. Never claim successful inference, identity preservation or release qualification from mocked tests.
 
 Native acceptance takes explicit model/cache inputs. Missing inputs must fail before starting the app; tests must not silently fall back to someone’s model directory.

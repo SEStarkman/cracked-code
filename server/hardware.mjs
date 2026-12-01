@@ -2,10 +2,18 @@ import os from "node:os";
 import fs from "node:fs/promises";
 import { execFileSync } from "node:child_process";
 export const GiB = 1024 ** 3;
-export function supportsCodingRuntime({platform, arch, osMajor}, format = "GGUF") {
-  if (format === "MLX") return platform === "darwin" && arch === "arm64" && osMajor >= 23;
-  return ["x64", "arm64"].includes(arch) &&
-    (platform === "linux" || (platform === "win32" && osMajor >= 10) || (platform === "darwin" && osMajor >= 23));
+export function supportsCodingRuntime(
+  { platform, arch, osMajor },
+  format = "GGUF",
+) {
+  if (format === "MLX")
+    return platform === "darwin" && arch === "arm64" && osMajor >= 23;
+  return (
+    ["x64", "arm64"].includes(arch) &&
+    (platform === "linux" ||
+      (platform === "win32" && osMajor >= 10) ||
+      (platform === "darwin" && osMajor >= 23))
+  );
 }
 export function assessHardware(
   { platform, arch, osMajor, memoryGB, freeGB },
@@ -13,10 +21,12 @@ export function assessHardware(
   format = "GGUF",
 ) {
   const requiredGB = Math.ceil(((bytes / GiB) * 1.15 + 1.5) * 10) / 10;
-  const supported = supportsCodingRuntime({platform, arch, osMajor}, format);
+  const supported = supportsCodingRuntime({ platform, arch, osMajor }, format);
   const budgetGB = Math.max(0, memoryGB - Math.max(3, memoryGB * 0.2));
   let reason = !supported
-    ? (format === "MLX" ? "MLX requires Apple silicon and macOS 14 or later" : "No coding runtime for this operating system or CPU")
+    ? format === "MLX"
+      ? "MLX requires Apple silicon and macOS 14 or later"
+      : "No coding runtime for this operating system or CPU"
     : memoryGB < 8
       ? "Requires at least 8 GB RAM"
       : requiredGB > budgetGB

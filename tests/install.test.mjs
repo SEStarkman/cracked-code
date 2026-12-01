@@ -24,11 +24,14 @@ test("hardware assessment reserves memory and blocks unsupported OS/architecture
       assessHardware({ ...machine, ...patch }, GiB).compatible,
       false,
     );
-  for (const platform of ["darwin","linux","win32"]) {
-    for (const arch of ["x64","arm64"]) {
-      const target = {...machine,platform,arch};
-      assert.equal(assessHardware(target, GiB).compatible,true);
-      assert.equal(assessHardware(target, GiB,"MLX").compatible,platform==="darwin" && arch==="arm64");
+  for (const platform of ["darwin", "linux", "win32"]) {
+    for (const arch of ["x64", "arm64"]) {
+      const target = { ...machine, platform, arch };
+      assert.equal(assessHardware(target, GiB).compatible, true);
+      assert.equal(
+        assessHardware(target, GiB, "MLX").compatible,
+        platform === "darwin" && arch === "arm64",
+      );
     }
   }
   assert.equal(assessHardware(machine, 6 * GiB).compatible, false);

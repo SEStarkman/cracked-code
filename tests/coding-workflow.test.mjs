@@ -164,7 +164,7 @@ test("write-ahead checkpoint survives a crash after file rename and interrupted 
   });
   await assert.rejects(rollbackTask(job.id), /Simulated/);
   assert.equal(job.rollback.status, "interrupted");
-  assert.equal(job.status,"rollback-interrupted");
+  assert.equal(job.status, "rollback-interrupted");
   assert.equal(
     await fs.readFile(path.join(workspace, "a.py"), "utf8"),
     "baseline A",

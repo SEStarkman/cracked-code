@@ -1,0 +1,3 @@
+# Pinned upstream source and generated files keep their own formatting.
+server/vendor/
+package-lock.json

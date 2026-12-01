@@ -14,11 +14,11 @@ The [Code - OSS build guide](https://github.com/microsoft/vscode/wiki/How-to-Con
 
 The installer checks out the pinned upstream commit in a temporary directory, compiles the editor, adds the crackedcode extension and installs a checksum-verified model runtime. Before activating a build it starts the editor with a temporary profile and checks the Model Library and the extension backend. Every build gets its own directory. The launcher reads `current.json` from the user's install directory.
 
-| System | Install directory |
-| --- | --- |
-| macOS | `~/Library/Application Support/crackedcode-source` |
-| Windows | `%LOCALAPPDATA%\crackedcode-source` |
-| Linux | `$XDG_DATA_HOME/crackedcode-source` (defaults to `~/.local/share/crackedcode-source`) |
+| System  | Install directory                                                                     |
+| ------- | ------------------------------------------------------------------------------------- |
+| macOS   | `~/Library/Application Support/crackedcode-source`                                    |
+| Windows | `%LOCALAPPDATA%\crackedcode-source`                                                   |
+| Linux   | `$XDG_DATA_HOME/crackedcode-source` (defaults to `~/.local/share/crackedcode-source`) |
 
 Use `npm run desktop` to launch the active build. A failed build leaves the previous installation usable. If a machine shutdown interrupts a build, check the PID in `install.lock/pid` under the install directory. Once that installer has exited, remove the stale `install.lock` directory and rerun the install command. Chats, models and workspace settings live separately in the editor profile. Older Mac users can keep their existing profile when moving to the source launcher.
 

@@ -1,7 +1,7 @@
 ---
 name: Bug report
 about: A reproducible problem with the editor, models or media tools
-title: ''
+title: ""
 labels: bug
 ---
 
@@ -12,6 +12,7 @@ labels: bug
 **Expected behavior**
 
 **Environment**
+
 - App version:
 - macOS version and Apple chip:
 - RAM:

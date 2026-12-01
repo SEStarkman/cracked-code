@@ -1,4 +1,4 @@
-import {ChevronRight} from "lucide-react";
+import { ChevronRight } from "lucide-react";
 import type { CodingTask } from "./api";
 export default function TaskPanel({
   task,
@@ -16,9 +16,12 @@ export default function TaskPanel({
   return (
     <details className="coding-task" aria-label="Coding task">
       <summary>
-        <span className="task-label"><ChevronRight size={12} className="task-chevron"/>Task · {status}</span>
+        <span className="task-label">
+          <ChevronRight size={12} className="task-chevron" />
+          Task · {status}
+        </span>
         <span>
-          {task.changes.length} {task.changes.length===1?"file":"files"}
+          {task.changes.length} {task.changes.length === 1 ? "file" : "files"}
           {last ? ` · ${last.stale ? "checks stale" : last.status}` : ""}
         </span>
       </summary>

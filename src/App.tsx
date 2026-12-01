@@ -1069,9 +1069,11 @@ function CodingWorkspace() {
       setLoadingModel("");
     }
   }
-  async function send(e?: React.FormEvent, resumeTaskId?:string) {
+  async function send(e?: React.FormEvent, resumeTaskId?: string) {
     e?.preventDefault();
-    const text=resumeTaskId?"Continue the saved task from current disk state. Finish pending work and verify with checks.":prompt.trim();
+    const text = resumeTaskId
+      ? "Continue the saved task from current disk state. Finish pending work and verify with checks."
+      : prompt.trim();
     if (!text || busy || loadingModel || !selectedModel) return;
     following.current = true;
     setBusy(true);
@@ -1125,7 +1127,18 @@ function CodingWorkspace() {
                 }
               : c,
           );
-        if(v.type==="task")setChat(c=>c?{...c,tasks:[...(c.tasks||[]).filter(t=>t.id!==v.task.id),v.task]}:c);
+        if (v.type === "task")
+          setChat((c) =>
+            c
+              ? {
+                  ...c,
+                  tasks: [
+                    ...(c.tasks || []).filter((t) => t.id !== v.task.id),
+                    v.task,
+                  ],
+                }
+              : c,
+          );
         if (v.type === "status") setStatus(v.text);
         if (v.type === "thinking") setStatus("Thinking");
         if (v.type === "message-start") setDraft(v.message);
@@ -1241,9 +1254,28 @@ function CodingWorkspace() {
       }
     }
   }
-  async function rollbackCodingTask(id:string){
-    setBusy(true);setError("");try{const paths=chat?.tasks?.find(t=>t.id===id)?.changes.map(c=>c.path)||[];if(tabs.some(t=>paths.includes(t.path)&&t.content!==t.saved))throw Error("Save or revert unsaved files before restoring this checkpoint");await post("/tasks/rollback",{id});if(chat){const latest=await api<Chat>("/sessions/"+chat.id);setChat(latest);}setTreeVersion(v=>v+1);}
-    catch(e){setError((e as Error).message);if(chat)setChat(await api<Chat>("/sessions/"+chat.id));}finally{setBusy(false);}
+  async function rollbackCodingTask(id: string) {
+    setBusy(true);
+    setError("");
+    try {
+      const paths =
+        chat?.tasks?.find((t) => t.id === id)?.changes.map((c) => c.path) || [];
+      if (tabs.some((t) => paths.includes(t.path) && t.content !== t.saved))
+        throw Error(
+          "Save or revert unsaved files before restoring this checkpoint",
+        );
+      await post("/tasks/rollback", { id });
+      if (chat) {
+        const latest = await api<Chat>("/sessions/" + chat.id);
+        setChat(latest);
+      }
+      setTreeVersion((v) => v + 1);
+    } catch (e) {
+      setError((e as Error).message);
+      if (chat) setChat(await api<Chat>("/sessions/" + chat.id));
+    } finally {
+      setBusy(false);
+    }
   }
   async function approve(accept: boolean, remember?: "command" | "prefix") {
     if (!pendingApproval) return;
@@ -1675,7 +1707,18 @@ function CodingWorkspace() {
                       </>
                     )}
                   </article>
-                  {m.role==="user"&&chat?.tasks?.filter(t=>t.turnIds[0]===m.id).map(task=><TaskPanel key={task.id} task={task} busy={busy||!!prompt.trim()} onResume={id=>send(undefined,id)} onRollback={rollbackCodingTask}/>)}
+                  {m.role === "user" &&
+                    chat?.tasks
+                      ?.filter((t) => t.turnIds[0] === m.id)
+                      .map((task) => (
+                        <TaskPanel
+                          key={task.id}
+                          task={task}
+                          busy={busy || !!prompt.trim()}
+                          onResume={(id) => send(undefined, id)}
+                          onRollback={rollbackCodingTask}
+                        />
+                      ))}
                   {m.role === "user" && activityGroups.has(m.id) && (
                     <TurnActivity
                       activities={activityGroups.get(m.id)!}
@@ -1705,7 +1748,38 @@ function CodingWorkspace() {
           )}
         </div>
         <div className="composer-area">
-          {!busy&&chat?.tasks?.slice(-1).filter(t=>["interrupted","stopped","needs-fix","rollback-interrupted"].includes(t.status)).map(t=><div className="task-recovery" key={t.id}><span>{t.status==="rollback-interrupted"?"Rollback interrupted":"Task "+t.status.replaceAll("-"," ")}</span><button disabled={!!prompt.trim()} onClick={()=>t.status==="rollback-interrupted"?rollbackCodingTask(t.id):send(undefined,t.id)}>{t.status==="rollback-interrupted"?"Resume rollback":"Resume task"}</button></div>)}
+          {!busy &&
+            chat?.tasks
+              ?.slice(-1)
+              .filter((t) =>
+                [
+                  "interrupted",
+                  "stopped",
+                  "needs-fix",
+                  "rollback-interrupted",
+                ].includes(t.status),
+              )
+              .map((t) => (
+                <div className="task-recovery" key={t.id}>
+                  <span>
+                    {t.status === "rollback-interrupted"
+                      ? "Rollback interrupted"
+                      : "Task " + t.status.replaceAll("-", " ")}
+                  </span>
+                  <button
+                    disabled={!!prompt.trim()}
+                    onClick={() =>
+                      t.status === "rollback-interrupted"
+                        ? rollbackCodingTask(t.id)
+                        : send(undefined, t.id)
+                    }
+                  >
+                    {t.status === "rollback-interrupted"
+                      ? "Resume rollback"
+                      : "Resume task"}
+                  </button>
+                </div>
+              ))}
           {workbenchMode && review && (
             <div className="native-review">
               <button

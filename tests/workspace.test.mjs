@@ -85,7 +85,10 @@ test("reviewing a nested new file creates nothing; applying creates its parents"
     create: true,
     agent: true,
   });
-  assert.equal(target, path.join(await fs.realpath(root), "new-project/src/app.ts"));
+  assert.equal(
+    target,
+    path.join(await fs.realpath(root), "new-project/src/app.ts"),
+  );
   await assert.rejects(fs.access(path.join(root, "new-project")), {
     code: "ENOENT",
   });

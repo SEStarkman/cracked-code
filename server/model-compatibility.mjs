@@ -113,8 +113,7 @@ export function discoveryCompatibility(
     .filter((c) => c.compatible && c.size + 1024 ** 3 < diskBytes)
     .sort((a, b) => b.size - a.size);
   const chosen = fits[0] || choices.sort((a, b) => a.size - b.size)[0];
-  const unavailablePlatform =
-    !supportsCodingRuntime(hardware, format);
+  const unavailablePlatform = !supportsCodingRuntime(hardware, format);
   const status = fits.length
     ? "fits"
     : unavailablePlatform
