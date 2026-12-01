@@ -114,6 +114,7 @@ export type Activity = {
   proposal?: Proposal;
   id?: string;
   command?: string;
+  prefix?: string | null;
   url?: string;
   title?: string;
   image?: string;

@@ -677,6 +677,11 @@ async function activate(ctx) {
   endpoint = "http://127.0.0.1:" + server.address().port;
   token = (await request("/api/bootstrap")).clientToken;
   await post("/api/workspace", { path: workspace() });
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeWorkspaceFolders(() =>
+      post("/api/workspace", { path: workspace() }).catch(() => {}),
+    ),
+  );
   backend.release = await load("release-check.mjs");
   const releaseChecker = backend.release.createReleaseChecker({
     currentVersion: context.extension.packageJSON.version,

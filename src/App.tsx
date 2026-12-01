@@ -3,6 +3,7 @@ import ModelLibraryView from "./ModelLibrary";
 import MediaStudio from "./MediaStudio";
 import { groupActivities } from "./history";
 import TurnActivity from "./TurnActivity";
+import CommandApprovals from "./CommandApprovals";
 import { copyText } from "./api";
 import { useState, useEffect, useRef, useCallback } from "react";
 import Editor from "@monaco-editor/react";
@@ -47,6 +48,7 @@ import {
   CornerDownLeft,
   Columns2,
   Trash2,
+  ShieldCheck,
 } from "lucide-react";
 import {
   api,
@@ -729,6 +731,7 @@ function CodingWorkspace() {
     [draft, setDraft] = useState<Message | null>(null),
     [activities, setActivities] = useState<Activity[]>([]),
     [pendingApproval, setPendingApproval] = useState<Activity | null>(null);
+  const [approvalsOpen, setApprovalsOpen] = useState(false);
   const [sidebar, setSidebar] = useState(window.innerWidth > 1000),
     [editorOpen, setEditorOpen] = useState(window.innerWidth > 1000),
     [panel, setPanel] = useState("files"),
@@ -1242,10 +1245,10 @@ function CodingWorkspace() {
     setBusy(true);setError("");try{const paths=chat?.tasks?.find(t=>t.id===id)?.changes.map(c=>c.path)||[];if(tabs.some(t=>paths.includes(t.path)&&t.content!==t.saved))throw Error("Save or revert unsaved files before restoring this checkpoint");await post("/tasks/rollback",{id});if(chat){const latest=await api<Chat>("/sessions/"+chat.id);setChat(latest);}setTreeVersion(v=>v+1);}
     catch(e){setError((e as Error).message);if(chat)setChat(await api<Chat>("/sessions/"+chat.id));}finally{setBusy(false);}
   }
-  async function approve(accept: boolean) {
+  async function approve(accept: boolean, remember?: "command" | "prefix") {
     if (!pendingApproval) return;
     try {
-      await post("/approval", { id: pendingApproval.id, accept });
+      await post("/approval", { id: pendingApproval.id, accept, remember });
       setPendingApproval(null);
     } catch (e) {
       setError((e as Error).message);
@@ -1552,10 +1555,23 @@ function CodingWorkspace() {
             <IconButton title="New chat" disabled={busy} onClick={startChat}>
               <Plus size={16} />
             </IconButton>
+            <IconButton
+              title="Command approvals"
+              active={approvalsOpen}
+              onClick={() => setApprovalsOpen((v) => !v)}
+            >
+              <ShieldCheck size={15} />
+            </IconButton>
             <IconButton title="Model settings" onClick={() => openLibrary()}>
               <SlidersHorizontal size={15} />
             </IconButton>
           </div>
+          {approvalsOpen && (
+            <CommandApprovals
+              sessionId={chat?.id}
+              onClose={() => setApprovalsOpen(false)}
+            />
+          )}
         </div>
         <div
           className="conversation"
@@ -1737,6 +1753,22 @@ function CodingWorkspace() {
                   onClick={() => approve(false)}
                 >
                   Decline
+                </button>
+                {pendingApproval.prefix && (
+                  <button
+                    className="secondary small"
+                    title={`Run commands starting with "${pendingApproval.prefix}" in this workspace without asking`}
+                    onClick={() => approve(true, "prefix")}
+                  >
+                    Allow <code>{pendingApproval.prefix}</code>
+                  </button>
+                )}
+                <button
+                  className="secondary small"
+                  title="Run this exact command in this workspace without asking"
+                  onClick={() => approve(true, "command")}
+                >
+                  Allow always
                 </button>
                 <button className="primary small" onClick={() => approve(true)}>
                   <Play size={12} />

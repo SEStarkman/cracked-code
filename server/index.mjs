@@ -1,5 +1,5 @@
 import {findTask,inspectTask,rollbackTask} from "./tasks.mjs";
-import {projectContext} from "./project.mjs";
+import {projectContext, warmWorkspace} from "./project.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { setupRepository } from "./model-setup.mjs";
 import { hubConnected,hubSession } from "./hub-access.mjs";
@@ -83,6 +83,7 @@ import {
   resolveReview,
 } from "./agent.mjs";
 import { applyProposal, browsePage, protectApiPort } from "./tools.mjs";
+import { commandSettings, updateCommandSettings } from "./approvals.mjs";
 const clientToken = crypto.randomBytes(24).toString("hex");
 const allowedOrigins = new Set([
   "http://127.0.0.1:4387",
@@ -342,6 +343,7 @@ export function createServer() {
             throw new Error("Choose a directory");
           state.workspace = p;
           persist();
+          warmWorkspace(p).catch(() => {});
           json(res, 200, publicState());
           return;
         }
@@ -447,9 +449,17 @@ export function createServer() {
         }
         if (route === "/api/approval" && method === "POST") {
           const b = await body(req);
-          approveRun(b.id, b.accept);
+          approveRun(b.id, b.accept, b.remember);
           json(res, 200, {});
           return;
+        }
+        if (route === "/api/approvals") {
+          const b = method === "POST" ? await body(req) : {};
+          const sid = b.sessionId || u.searchParams.get("session");
+          const workspace = sid ? sessionById(sid).workspace : state.workspace;
+          if (method === "GET") return json(res, 200, commandSettings(workspace));
+          if (method === "POST")
+            return json(res, 200, updateCommandSettings(workspace, b));
         }
         if (route === "/api/proposal" && method === "POST") {
           const b = await body(req);
@@ -518,6 +528,11 @@ export function createServer() {
 }
 export async function startServer() {
   const server = createServer();
+  // The editor posts its folder right after startup; warm whichever is current then.
+  setTimeout(
+    () => warmWorkspace(state.workspace).catch(() => {}),
+    500,
+  ).unref();
   await new Promise((resolve, reject) => {
     server.once("error", reject);
     server.listen(

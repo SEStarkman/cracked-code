@@ -1,4 +1,10 @@
 import { projectContext, indexProject } from "./project.mjs";
+import {
+  autoApproval,
+  commandSettings,
+  suggestedPrefix,
+  isCompound,
+} from "./approvals.mjs";
 import { prepareCheckpoint, commitCheckpoint, notifyTask } from "./tasks.mjs";
 import fs from "node:fs/promises";
 import { documentContent } from "./document-content.mjs";
@@ -572,6 +578,23 @@ async function proposeReviewed(
     status: "Awaiting user review; file has NOT been changed",
   };
 }
+// Resolves to how the command was approved, or null when declined.
+async function approveCommand(run, emit, command, extra = {}) {
+  if (typeof command !== "string" || !command.trim())
+    throw Error("Invalid command");
+  const auto = autoApproval(run.workspace, command);
+  if (auto) return auto;
+  const approvalId = crypto.randomUUID();
+  emit({
+    type: "approval",
+    id: approvalId,
+    command,
+    ...extra,
+    prefix: suggestedPrefix(command, commandSettings(run.workspace).denylist),
+    compound: isCompound(command),
+  });
+  return (await run.approve(approvalId, command)) ? "User" : null;
+}
 export async function executeTool(name, args, run, emit) {
   const root = run.workspace;
   switch (name) {
@@ -594,14 +617,10 @@ export async function executeTool(name, args, run, emit) {
       };
       run.task.checks.push(check);
       notifyTask(run);
-      const approvalId = crypto.randomUUID();
-      emit({
-        type: "approval",
-        id: approvalId,
-        command: args.command,
+      const approvedBy = await approveCommand(run, emit, args.command, {
         verification: true,
       });
-      if (!(await run.approve(approvalId))) {
+      if (!approvedBy) {
         check.status = run.abort.signal.aborted ? "interrupted" : "declined";
         notifyTask(run);
         return {
@@ -620,6 +639,7 @@ export async function executeTool(name, args, run, emit) {
         { timeoutMs: 180000 },
       );
       Object.assign(check, result, {
+        approvedBy,
         status: result.cancelled
           ? "interrupted"
           : result.timedOut
@@ -637,6 +657,7 @@ export async function executeTool(name, args, run, emit) {
         output: result.output.slice(-12000),
         checkId: check.id,
         status: check.status,
+        approvedBy,
         stale: check.stale,
       };
     }
@@ -720,11 +741,12 @@ export async function executeTool(name, args, run, emit) {
       );
     }
     case "run_command": {
-      const approvalId = crypto.randomUUID();
-      emit({ type: "approval", id: approvalId, command: args.command });
-      const approved = await run.approve(approvalId);
-      if (!approved) return { status: "User declined command" };
-      return await commandRun(root, args.command, run.abort.signal, emit);
+      const approvedBy = await approveCommand(run, emit, args.command);
+      if (!approvedBy) return { status: "User declined command" };
+      return {
+        ...(await commandRun(root, args.command, run.abort.signal, emit)),
+        approvedBy,
+      };
     }
     default:
       throw new Error("Unknown tool");

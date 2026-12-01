@@ -12,17 +12,34 @@ import { state, persist, id, sessionById } from "./state.mjs";
 import { loadModel } from "./models.mjs";
 import { readFile } from "./workspace.mjs";
 import { definitions, executeTool, commandSandboxAvailable } from "./tools.mjs";
+import {
+  allowCommand,
+  commandSettings,
+  suggestedPrefix,
+} from "./approvals.mjs";
 export let currentRun = null;
 export function cancelRun() {
   currentRun?.abort.abort();
   for (const resolve of currentRun?.approvals.values() || []) resolve(false);
   for (const resolve of currentRun?.reviews.values() || []) resolve("expired");
 }
-export function approveRun(approvalId, accept) {
+// remember: "command" allows this exact command, "prefix" its suggested
+// prefix, both only in this run's workspace.
+export function approveRun(approvalId, accept, remember) {
   const resolve = currentRun?.approvals.get(approvalId);
   if (!resolve) throw new Error("Approval expired");
+  const command = currentRun.commands.get(approvalId);
+  if (accept && remember) {
+    const value =
+      remember === "prefix"
+        ? suggestedPrefix(command, commandSettings(currentRun.workspace).denylist)
+        : command;
+    if (!value) throw Error("This command cannot be allowed by prefix");
+    allowCommand(currentRun.workspace, remember, value);
+  }
   resolve(!!accept);
   currentRun.approvals.delete(approvalId);
+  currentRun.commands.delete(approvalId);
 }
 export function resolveReview(id, status) {
   const resolve = currentRun?.reviews.get(id);
@@ -62,9 +79,11 @@ export async function runAgent(
     drafts: new Map(),
     review: (proposalId) =>
       new Promise((resolve) => reviews.set(proposalId, resolve)),
-    approve: (approvalId) =>
+    commands: new Map(),
+    approve: (approvalId, command) =>
       new Promise((resolve) => {
         approvals.set(approvalId, resolve);
+        run.commands.set(approvalId, command);
       }),
   };
   run.allowCommands = commandSandboxAvailable &&
