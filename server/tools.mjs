@@ -5,6 +5,9 @@ import { documentContent } from "./document-content.mjs";
 import { relevantSearchResults } from "./search-results.mjs";
 import path from "node:path";
 import dns from "node:dns/promises";
+import { lookup as dnsLookup } from "node:dns";
+import http from "node:http";
+import https from "node:https";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { browserPath, assetStatus } from "./assets.mjs";
@@ -24,6 +27,12 @@ export const proposals = new Map(
       .map((e) => [e.proposal.id, e.proposal]),
   ),
 );
+// Loopback, private, link-local, carrier-grade NAT (Tailscale), benchmark,
+// multicast, IPv4-mapped/NAT64 and unique-local addresses.
+const privateAddress = (address) =>
+  /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\.|198\.1[89]\.|22[4-9]\.|2[3-5]\d\.|::|64:ff9b:|f[cd]|fe[89ab]|ff)/i.test(
+    address,
+  );
 export async function safeURL(value, { local = false } = {}) {
   const u = new URL(value);
   if (!["http:", "https:"].includes(u.protocol) || u.username || u.password)
@@ -32,19 +41,40 @@ export async function safeURL(value, { local = false } = {}) {
   const isLocal = ["localhost", "127.0.0.1", "::1"].includes(h);
   if (isLocal) {
     if (!local) throw new Error("Local network URL is not allowed here");
+    const port = Number(u.port || (u.protocol === "https:" ? 443 : 80));
+    if (apiPorts.has(port)) throw new Error("This app's own API is not allowed");
     return u;
   }
   const addresses = await dns.lookup(h, { all: true });
-  if (
-    !addresses.length ||
-    addresses.some(({ address }) =>
-      /^(127\.|10\.|192\.168\.|169\.254\.|0\.|172\.(1[6-9]|2\d|3[01])\.|::|f[cd]|fe[89ab])/i.test(
-        address,
-      ),
-    )
-  )
+  if (!addresses.length || addresses.some(({ address }) => privateAddress(address)))
     throw new Error("Private network addresses are not allowed");
   return u;
+}
+// Checks the address the connection actually uses, so a DNS answer that
+// changes after safeURL (DNS rebinding) cannot reach a private address.
+function publicLookup(hostname, options, callback) {
+  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
+    if (error) return callback(error);
+    if (!addresses.length || addresses.some(({ address }) => privateAddress(address)))
+      return callback(new Error("Private network addresses are not allowed"));
+    if (options.all) callback(null, addresses);
+    else callback(null, addresses[0].address, addresses[0].family);
+  });
+}
+function publicGet(u) {
+  return new Promise((resolve, reject) => {
+    (u.protocol === "https:" ? https : http)
+      .get(
+        u,
+        {
+          lookup: publicLookup,
+          headers: { "User-Agent": "crackedcode/0.1 (documentation reader)" },
+          signal: AbortSignal.timeout(20000),
+        },
+        resolve,
+      )
+      .on("error", reject);
+  });
 }
 export async function fetchDocument(url) {
   const cache = path.join(
@@ -62,27 +92,27 @@ export async function fetchDocument(url) {
   let u = await safeURL(url);
   let r;
   for (let n = 0; n < 5; n++) {
-    r = await fetch(u, {
-      redirect: "manual",
-      headers: { "User-Agent": "crackedcode/0.1 (documentation reader)" },
-      signal: AbortSignal.timeout(20000),
-    });
-    if (r.status >= 300 && r.status < 400) {
-      u = await safeURL(new URL(r.headers.get("location"), u).href);
+    r = await publicGet(u);
+    if (r.statusCode >= 300 && r.statusCode < 400 && r.headers.location) {
+      r.resume();
+      u = await safeURL(new URL(r.headers.location, u).href);
       continue;
     }
     break;
   }
-  if (!r?.ok) throw new Error("Document fetch failed: " + r?.status);
+  if (!(r.statusCode >= 200 && r.statusCode < 300)) {
+    r.resume();
+    throw new Error("Document fetch failed: " + r.statusCode);
+  }
   let raw = "";
-  for await (const b of r.body) {
+  for await (const b of r) {
     raw += Buffer.from(b).toString();
     if (raw.length > 1500000) throw new Error("Document is too large");
   }
   let text = raw,
     title = u.hostname,
     links = [];
-  if ((r.headers.get("content-type") || "").includes("html")) {
+  if ((r.headers["content-type"] || "").includes("html")) {
     ({ text, title, links } = documentContent(raw, u.href));
   }
   const result = {
@@ -170,6 +200,8 @@ export async function browsePage(url, emit) {
     browser = await chromium.launch({
       headless: true,
       executablePath: browserPath,
+      // WebRTC bypasses request routing; without a proxy this disables it.
+      args: ["--force-webrtc-ip-handling-policy=disable_non_proxied_udp"],
     });
     const context = await browser.newContext({
       viewport: { width: 1280, height: 800 },
@@ -191,6 +223,21 @@ export async function browsePage(url, emit) {
         await route.continue();
       } catch {
         await route.abort();
+      }
+    });
+    // Request routing only sees HTTP, so apply the same rules to WebSockets.
+    await context.routeWebSocket(/.*/, async (ws) => {
+      try {
+        const u = new URL(ws.url().replace(/^ws/, "http"));
+        if (
+          state.offline &&
+          !["localhost", "127.0.0.1", "[::1]"].includes(u.hostname)
+        )
+          throw new Error("Offline");
+        await safeURL(u.href, { local });
+        ws.connectToServer();
+      } catch {
+        await ws.close();
       }
     });
     const page = await context.newPage();
@@ -329,6 +376,15 @@ export function definitions(
       );
 }
 export const commandSandboxAvailable = process.platform === "darwin";
+// Ports of this app's own API. Agent commands and pages must never reach it.
+const apiPorts = new Set([4387]);
+export function protectApiPort(port) {
+  if (Number.isInteger(port)) apiPorts.add(port);
+}
+const sandboxRegex = (value) => {
+  if (/["\n]/.test(value)) throw Error("Unsupported workspace path");
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
 export async function commandRun(
   workspace,
   command,
@@ -368,9 +424,38 @@ export async function commandRun(
         `(deny file-read* (subpath ${JSON.stringify(path.join(workspace, p))}))`,
     )
     .join("\n");
+  const root = sandboxRegex(workspace);
+  const at = (p) => JSON.stringify(path.join(workspace, p));
   await fs.writeFile(
     profile,
-    `(version 1)\n(allow default)\n(deny file-read* (subpath "/Users"))\n(allow file-read* (subpath ${JSON.stringify(workspace)}) (subpath ${JSON.stringify(cache)}))\n(allow file-read-metadata ${metadata})\n${deny}\n(deny file-write*)\n(allow file-write* (subpath ${JSON.stringify(workspace)}) (subpath ${JSON.stringify(cache)}) (literal "/dev/null"))\n${offline ? '(deny network*)\n(allow network* (local ip "localhost:*"))' : ""}\n`,
+    [
+      "(version 1)",
+      "(allow default)",
+      '(deny file-read* (subpath "/Users"))',
+      `(allow file-read* (subpath ${JSON.stringify(workspace)}) (subpath ${JSON.stringify(cache)}))`,
+      `(allow file-read-metadata ${metadata})`,
+      deny,
+      "(deny file-write*)",
+      `(allow file-write* (subpath ${JSON.stringify(workspace)}) (subpath ${JSON.stringify(cache)}) (literal "/dev/null"))`,
+      // Git hooks, Git config and editor tasks run later outside the sandbox.
+      `(deny file-write* (subpath ${at(".git/hooks")}) (literal ${at(".git/config")}) (literal ${at(".vscode/tasks.json")}))`,
+      // Opening apps or URLs, or scripting other apps, would leave the sandbox.
+      "(deny appleevent-send)",
+      '(deny mach-lookup (global-name "com.apple.coreservices.launchservicesd") (global-name-prefix "com.apple.lsd."))',
+      ...(offline
+        ? [
+            "(deny network*)",
+            '(allow network* (local ip "localhost:*"))',
+            '(deny mach-lookup (global-name "com.apple.dnssd.service"))',
+          ]
+        : []),
+      ...[...apiPorts].map(
+        (port) => `(deny network-outbound (remote ip "localhost:${port}"))`,
+      ),
+      // Rule order matters to the sandbox: keep these regex rules last.
+      `(deny file-read* (regex #"^${root}/(.*/)?\\.env(\\.[^/]*)?$" #"^${root}/.*\\.(pem|key|p12|pfx)$" #"^${root}/(.*/)?(credentials|service-account)[^/]*\\.json$"))`,
+      "",
+    ].join("\n"),
   );
   return new Promise((resolve) => {
     const p = spawn(
@@ -419,6 +504,10 @@ export async function commandRun(
     });
     p.on("close", (code) => {
       clearTimeout(timer);
+      // Background children must not outlive the approved command.
+      try {
+        process.kill(-p.pid, "SIGKILL");
+      } catch {}
       signal.removeEventListener("abort", kill);
       fs.unlink(profile).catch(() => {});
       resolve({

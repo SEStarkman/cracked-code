@@ -46,7 +46,8 @@
     $origin = (& git -C $dir remote get-url origin 2>$null)
     if ($origin -notmatch "SEStarkman/cracked-code") { Fail "$dir already exists and is not a crackedcode clone. Set CRACKEDCODE_DIR to another folder." }
     Write-Host "Updating $dir to crackedcode $release"
-    Run git @("-C", $dir, "fetch", "--quiet", "--tags", "--force", "origin")
+    # Without --force, a release tag that moved on GitHub stops the install.
+    Run git @("-C", $dir, "fetch", "--quiet", "--tags", "origin")
   } elseif (Test-Path $dir) {
     Fail "$dir already exists. Set CRACKEDCODE_DIR to another folder."
   } else {

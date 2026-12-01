@@ -58,7 +58,11 @@ test("API denies foreign origins and untrusted mutations", async () => {
   assert.equal(r.status, 200);
   const s = await r.json();
   assert.equal(s.workspace, path.resolve("."));
-  const read = await call("/api/sessions/" + s.id);
+  // Reads need the token too, so a page or image tag cannot pull data.
+  assert.equal((await call("/api/sessions/" + s.id)).status, 403);
+  const read = await call("/api/sessions/" + s.id, {
+    headers: { "X-Crackedcode-Client": b.clientToken },
+  });
   assert.equal((await read.json()).title, "New chat");
 });
 test("Ask mode cannot write or execute; offline mode removes search", () => {
@@ -78,5 +82,12 @@ test("document URLs reject credentials, metadata endpoints and file schemes", as
   assert.equal(
     (await safeURL("http://127.0.0.1:3000", { local: true })).hostname,
     "127.0.0.1",
+  );
+  // Tailscale/CGNAT, NAT64 and this app's own API stay out of reach.
+  for (const url of ["http://100.100.100.100/", "http://[64:ff9b::7f00:1]/"])
+    await assert.rejects(safeURL(url), /Private network/);
+  await assert.rejects(
+    safeURL("http://127.0.0.1:4387/api/bootstrap", { local: true }),
+    /own API/,
   );
 });

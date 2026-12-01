@@ -72,7 +72,9 @@ get_source() {
       *) fail "$dir already exists and is not a crackedcode clone. Set CRACKEDCODE_DIR to another folder." ;;
     esac
     say "Updating $dir to crackedcode $release"
-    git -C "$dir" fetch --quiet --tags --force origin
+    # Without --force, a release tag that moved on GitHub stops the install.
+    git -C "$dir" fetch --quiet --tags origin ||
+      fail "could not fetch release tags into $dir"
   elif [ -e "$dir" ]; then
     fail "$dir already exists. Set CRACKEDCODE_DIR to another folder."
   else
