@@ -859,9 +859,118 @@ html[data-desktop] .window-controls {
 }
 .approval-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: flex-end;
   gap: 6px;
   margin-top: 10px;
+}
+.approval-actions code {
+  font-size: 10px;
+  margin-left: 4px;
+}
+.pane-heading {
+  position: relative;
+}
+.approvals-panel {
+  position: absolute;
+  top: calc(100% + 4px);
+  right: 10px;
+  z-index: 40;
+  width: 320px;
+  max-width: calc(100% - 20px);
+  max-height: 70vh;
+  overflow: auto;
+  background: #252525;
+  border: 1px solid #454545;
+  border-radius: 9px;
+  box-shadow: 0 10px 40px #0007;
+  padding: 10px 12px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 11px;
+}
+.approvals-heading,
+.approvals-section {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.approvals-heading strong {
+  font-weight: 500;
+}
+.approvals-workspace,
+.approvals-note,
+.approvals-empty {
+  color: var(--muted);
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.approvals-toggle {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-top: 4px;
+}
+.approvals-section {
+  margin-top: 8px;
+  color: #aaa;
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.approvals-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.approvals-list li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  justify-content: space-between;
+  background: #1f1f1f;
+  border-radius: 5px;
+  padding: 3px 3px 3px 8px;
+}
+.approvals-list code {
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.approvals-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+.approvals-chips span {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  background: #1f1f1f;
+  border: 1px solid #383838;
+  border-radius: 5px;
+  padding: 1px 2px 1px 7px;
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 10px;
+}
+.approvals-chips button {
+  padding: 2px;
+  color: #888;
+}
+.approvals-add {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.approvals-add input {
+  flex: 1;
+  font-size: 11px;
+}
+.approvals-error {
+  color: #e48a7a;
 }
 .popover-anchor {
   position: relative;

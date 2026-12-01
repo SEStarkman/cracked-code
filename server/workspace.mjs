@@ -14,7 +14,7 @@ export const ignored = new Set([
   ".next",
   ".DS_Store",
 ]);
-const sensitive =
+export const sensitive =
   /(^|\/)(\.env(?:\..*)?|\.ssh|\.aws|\.gnupg|\.npmrc|\.pypirc|credentials(?:\..*)?|id_rsa|id_ed25519)(\/|$)|\.(pem|p12|pfx|key)$/i;
 export function relativeName(name) {
   if (

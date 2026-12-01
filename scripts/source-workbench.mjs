@@ -6,6 +6,320 @@ import { installSourceAssets } from "./source-assets.mjs";
 import { run, npmCli, binary } from "./source-paths.mjs";
 import { nodeProblem } from "./node-support.mjs";
 
+const BRAND = "crackedcode";
+
+export function brandText(text) {
+  return text
+    .replaceAll("Visual Studio Code", BRAND)
+    .replaceAll("Code - OSS", BRAND)
+    .replace(/VS ?[Cc]ode/g, BRAND);
+}
+
+// Displayed upstream text that names the editor itself. A bare string becomes
+// brandText(string); a pair is [search, replacement]. Every search must match.
+const vsDir = "src/vs/";
+const contribDir = vsDir + "workbench/contrib/";
+const extensionsDir = "extensions/";
+const themeFor = "theme for Visual Studio Code";
+export const brandPatches = {
+  [vsDir + "platform/contextkey/common/contextkeys.ts"]: [
+    "Quality type of VS Code",
+  ],
+  [vsDir + "platform/environment/node/argv.ts"]: [
+    "telemetry events which VS code collects",
+  ],
+  [vsDir + "platform/extensionManagement/node/extensionManagementService.ts"]: [
+    "not compatible with VS Code '{1}'",
+    "Please restart VS Code before reinstalling",
+  ],
+  [vsDir + "platform/externalTerminal/node/externalTerminalService.ts"]: [
+    '"VS Code Console"',
+  ],
+  [vsDir + "platform/git/node/localGitService.ts"]: [
+    "VS Code GitHub authentication requires",
+  ],
+  [vsDir + "platform/terminal/common/terminalPlatformConfiguration.ts"]: [
+    "inherit their environment from VS Code",
+  ],
+  [vsDir + "platform/update/common/update.config.contribution.ts"]: [
+    "install new VS Code versions",
+  ],
+  [vsDir + "workbench/browser/workbench.contribution.ts"]: [
+    "operating system or VS Code.",
+    "`${appName}`: e.g. VS Code.",
+  ],
+  [vsDir + "workbench/common/contextkeys.ts"]: [
+    "Whether VS Code is running under automation",
+  ],
+  [vsDir + "workbench/electron-browser/desktop.contribution.ts"]: [
+    "'VSCode static command line definition file'",
+    "running VS Code as elevated",
+  ],
+  [vsDir +
+  "workbench/services/extensions/electron-browser/nativeExtensionService.ts"]: [
+    '"Relaunch VS Code"',
+  ],
+  [vsDir + "workbench/services/themes/browser/workbenchThemeService.ts"]: [
+    "VS Code has a new default theme",
+  ],
+  [vsDir +
+  "workbench/services/userDataProfile/browser/userDataProfileManagement.ts"]: [
+    "requires reloading VS Code.",
+  ],
+  [contribDir +
+  "browserView/electron-browser/features/browserEditorEmulationFeatures.ts"]: [
+    "leave empty for VS Code default",
+  ],
+  [contribDir + "debug/browser/debugAdapterManager.ts"]: [
+    "if a port is specified VS Code tries",
+  ],
+  [contribDir + "extensions/browser/extensions.contribution.ts"]: [
+    "When enabled, VS Code installs only newly added",
+    "When enabled, VS Code installs the pre-release",
+    "When enabled, VS Code do not sync",
+    "Please reload Visual Studio Code to enable",
+  ],
+  [contribDir + "extensions/browser/extensionsActions.ts"]: [
+    "now built-in to VS Code.",
+    "Please reload Visual Studio Code to complete",
+  ],
+  [contribDir + "extensions/common/extensionsFileTemplate.ts"]: [
+    "List of extensions recommended by VS Code",
+  ],
+  [contribDir + "externalUriOpener/common/configuration.ts"]: [
+    "Open using VS Code's standard opener.",
+  ],
+  [contribDir + "issue/browser/baseIssueReporterService.ts"]: [
+    "localize('vscode', \"Visual Studio Code\")",
+    ['"A VS Code extension"', '"An extension"'],
+    "handles issues outside of VS Code",
+  ],
+  [contribDir + "issue/browser/issueReporterModel.ts"]: [
+    "\nVS Code version: ${",
+  ],
+  [contribDir + "issue/browser/issueReporterOverlay.ts"]: [
+    "Navigate VS Code and choose",
+    "localize('vscode', \"Visual Studio Code\")",
+    ['"A VS Code extension"', '"An extension"'],
+    "'VS Code', modelData",
+    "['VS Code Version', ",
+  ],
+  [contribDir + "issue/browser/issueReporterPage.ts"]: [
+    "my VS Code version is not updated",
+  ],
+  [contribDir + "localization/common/localizationsActions.ts"]: [
+    "Changes the locale of VS Code",
+  ],
+  [contribDir + "tasks/browser/abstractTaskService.ts"]: [
+    "exiting VS Code might result",
+  ],
+  [contribDir + "tasks/common/jsonSchema_v2.ts"]: [
+    "prompted when VS Code closes",
+  ],
+  [contribDir + "tasks/common/jsonSchemaCommon.ts"]: [
+    "prompted when VS Code closes",
+  ],
+  [contribDir + "tasks/common/taskDefinitionRegistry.ts"]: [
+    "Used by VS Code to associate",
+  ],
+  [contribDir + "tasks/electron-browser/taskService.ts"]: [
+    "exiting VS Code might result",
+  ],
+  [contribDir + "terminal/browser/terminalView.ts"]: [
+    "restart VS Code if this is a newly installed font",
+  ],
+  [contribDir + "terminal/common/terminalConfiguration.ts"]: [
+    "since VS Code's terminal only supports",
+    "Let VS Code detect which renderer",
+    "always be handled by VS Code.",
+    "(not VS Code)",
+    "added to the VS Code process",
+    "shipped with VS Code,",
+    "gives VS Code insight",
+  ],
+  [contribDir +
+  "terminalContrib/autoReplies/common/terminalAutoRepliesConfiguration.ts"]: [
+    "Restart VS Code if new",
+  ],
+  [contribDir + "webview/browser/webviewFindAccessibilityHelp.ts"]: [
+    "before VS Code's Find",
+  ],
+  [contribDir + "welcomeGettingStarted/browser/gettingStarted.contribution.ts"]:
+    ["get started in VS Code.", "getting started with VS Code and extensions."],
+  [contribDir + "welcomeGettingStarted/common/gettingStartedContent.ts"]: [
+    ["'VS Code Copilot multi file edits'", "'Copilot multi file edits'"],
+    '"Get started with VS Code"',
+    "'Setup VS Code'",
+    "for VS Code's key features",
+    "'VS Code Settings'",
+    '"Get Started with VS Code for the Web"',
+    "'Setup VS Code Web'",
+    "Extensions are VS Code's power-ups",
+    ["'VS Code extension marketplace", "'Extension marketplace"],
+    "any task in VS Code.",
+    "get your files into VS Code.",
+    "that make VS Code accessible",
+    "'Setup VS Code Accessibility'",
+    "Customize every aspect of VS Code",
+  ],
+  [contribDir + "welcomeOnboarding/browser/onboardingVariationA.ts"]: [
+    '"Welcome to Visual Studio Code"',
+    '"Welcome to VS Code"',
+    "to access all VS Code commands.",
+  ],
+  [contribDir +
+  "welcomeWalkthrough/browser/editor/vs_code_editor_walkthrough.ts"]: [
+    "The core editor in VS Code is",
+    [
+      "editor features for VS Code and more head over to our [documentation]",
+      "editor features, head over to the VS Code [documentation]",
+    ],
+    "Visual Studio Code comes with the powerful IntelliSense",
+    "VS Code's IntelliSense uses JSDoc",
+    "editing features in Visual Studio Code.",
+    [
+      "We have lots of additional [documentation]",
+      "VS Code has lots of additional [documentation]",
+    ],
+  ],
+  "build/lib/electron.ts": ["'VS Code workspace file'"],
+  "resources/win32/VisualElementsManifest.xml": [
+    'ShortDisplayName="Code - OSS"',
+  ],
+  [extensionsDir + "configuration-editing/src/configurationEditingMain.ts"]: [
+    "folder opened in VS Code",
+  ],
+  [extensionsDir + "configuration-editing/src/settingsDocumentHelper.ts"]: [
+    '"e.g. VS Code"',
+  ],
+  [extensionsDir + "css-language-features/package.nls.json"]: [
+    "VS Code loads custom data",
+    "By default, VS Code triggers",
+    "between VS Code and the CSS",
+  ],
+  [extensionsDir + "emmet/package.nls.json"]: ["Emmet support for VS Code"],
+  [extensionsDir + "git/package.nls.json"]: [
+    "enable VS Code to be the authentication handler",
+    "enable VS Code to be the Git editor",
+    "source control in VS Code [read our docs]",
+  ],
+  [extensionsDir + "grunt/package.nls.json"]: [
+    "Grunt capabilities to VS Code",
+    "Grunt support for VS Code",
+  ],
+  [extensionsDir + "gulp/package.nls.json"]: [
+    "Gulp capabilities to VSCode",
+    "Gulp support for VSCode",
+  ],
+  [extensionsDir + "html-language-features/client/src/htmlClient.ts"]: [
+    "VS Code now has built-in support",
+  ],
+  [extensionsDir + "html-language-features/package.nls.json"]: [
+    "VS Code loads custom data",
+    "between VS Code and the HTML",
+  ],
+  [extensionsDir + "jake/package.nls.json"]: [
+    "Jake capabilities to VS Code",
+    "Jake support for VS Code",
+  ],
+  [extensionsDir + "json-language-features/package.nls.json"]: [
+    "between VS Code and the JSON",
+  ],
+  [extensionsDir + "markdown-language-features/package.nls.json"]: [
+    "between VS Code and the Markdown",
+    "In this case, VS Code automatically",
+  ],
+  [extensionsDir + "media-preview/package.nls.json"]: [
+    "Provides VS Code's built-in",
+  ],
+  ...Object.fromEntries(
+    ["audioPreview.ts", "videoPreview.ts", "imagePreview/index.ts"].map((f) => [
+      extensionsDir + "media-preview/src/" + f,
+      ["Open file using VS Code's standard"],
+    ]),
+  ),
+  [extensionsDir + "mermaid-markdown-features/package.nls.json"]: [
+    "current VS Code color theme",
+  ],
+  [extensionsDir + "npm/package.nls.json"]: ["NPM support for VS Code"],
+  [extensionsDir + "terminal-suggest/package.nls.json"]: [
+    "Terminal Suggest for VS Code",
+  ],
+  ...Object.fromEntries(
+    [
+      "abyss",
+      "kimbie-dark",
+      "monokai",
+      "monokai-dimmed",
+      "quietlight",
+      "red",
+      "solarized-dark",
+      "solarized-light",
+      "tomorrow-night-blue",
+    ].map((t) => [
+      extensionsDir + "theme-" + t + "/package.nls.json",
+      [themeFor],
+    ]),
+  ),
+  [extensionsDir + "theme-defaults/package.nls.json"]: [
+    ['"Minimal (Visual Studio Code)"', '"Minimal"'],
+  ],
+  [extensionsDir + "theme-modern-icons/package.nls.json"]: [
+    ['"VS Code Modern File Icons"', '"Modern File Icons"'],
+    "file icon theme for Visual Studio Code",
+    ['"VS Code Modern Icons"', '"Modern Icons"'],
+  ],
+  [extensionsDir + "theme-seti/package.nls.json"]: [
+    ['"Seti (Visual Studio Code)"', '"Seti"'],
+  ],
+  [extensionsDir + "typescript-language-features/package.nls.json"]: [
+    "Defaults to use VS Code's locale",
+    "Use VS Code's configured display language",
+    "rename or move a file in VS Code.",
+    "Use VS Code's file watchers",
+    "Requires that VS Code is running",
+    "if you want VS Code to detect",
+    "Make the most of Visual Studio Code's",
+    "by using VS Code's debugger",
+    "in Node.js with Visual Studio Code.",
+    "JavaScript, Node.js, and VS Code?",
+    "Node.js in Visual Studio Code.",
+  ],
+  [extensionsDir + "typescript-language-features/src/tsconfig.ts"]: [
+    "Please open a folder in VS Code",
+  ],
+  [extensionsDir +
+  "typescript-language-features/src/tsServer/versionManager.ts"]: [
+    "Use VS Code's Version",
+  ],
+  [extensionsDir +
+  "typescript-language-features/src/tsServer/versionProvider.electron.ts"]: [
+    "VS Code\\'s tsserver was deleted",
+    "Please reinstall VS Code.",
+  ],
+  [extensionsDir +
+  "typescript-language-features/src/typescriptServiceClient.ts"]: [
+    "filing an issue against VS Code.",
+  ],
+};
+
+export async function brandEditor(src, patches = brandPatches) {
+  for (const [file, edits] of Object.entries(patches)) {
+    const target = path.join(src, file);
+    let text = await fs.readFile(target, "utf8");
+    for (const edit of edits) {
+      const [search, replacement] =
+        typeof edit === "string" ? [edit, brandText(edit)] : edit;
+      if (!text.includes(search))
+        throw Error(
+          `Review the crackedcode branding of ${file} against the Code - OSS source pin: ${JSON.stringify(search)} is missing.`,
+        );
+      text = text.replaceAll(search, replacement);
+    }
+    await fs.writeFile(target, text);
+  }
+}
+
 export async function configureEditor(src) {
   const file = path.join(src, "product.json");
   const product = JSON.parse(await fs.readFile(file, "utf8"));
@@ -19,6 +333,10 @@ export async function configureEditor(src) {
     urlProtocol: "crackedcode",
     win32MutexName: "crackedcode",
     win32AppUserModelId: "StarkLabs.crackedcode",
+    win32DirName: "crackedcode",
+    win32NameVersion: "crackedcode",
+    win32RegValueName: "crackedcode",
+    win32ShellNameShort: "&crackedcode",
     linuxDesktopName: "crackedcode",
     enableTelemetry: false,
     extensionsGallery: {
@@ -29,7 +347,14 @@ export async function configureEditor(src) {
     builtInExtensions: [],
   });
   delete product.updateUrl;
+  const keymap = product.onboardingKeymaps?.find((k) => k.id === "vscode");
+  if (keymap?.label !== "VS Code")
+    throw Error(
+      "Review the default keymap label against the Code - OSS source pin.",
+    );
+  keymap.label = BRAND;
   await fs.writeFile(file, JSON.stringify(product, null, 2));
+  await brandEditor(src);
   // The public Code - OSS configuration omits the Copilot extension. Its upstream
   // packaging task unconditionally prepares a shim for that absent extension.
   const tasks = path.join(src, "build/gulpfile.vscode.ts");
