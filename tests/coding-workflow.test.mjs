@@ -6,8 +6,8 @@ import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
 const root = await fs.mkdtemp(path.resolve(".tmp/coding-fixture-"));
 process.env.CRACKEDCODE_DATA_DIR = path.join(root, "state");
-const { state, persist, newSession } = await import("../server/state.mjs");
-const { readFile, saveFile, hash } = await import("../server/workspace.mjs");
+const { persist, newSession } = await import("../server/state.mjs");
+const { readFile, saveFile } = await import("../server/workspace.mjs");
 const {
   beginTask,
   prepareCheckpoint,

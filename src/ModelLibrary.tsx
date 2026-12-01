@@ -15,11 +15,7 @@ import {
   Film,
   Layers,
 } from "lucide-react";
-import { api, post, setToken, type Model } from "./api";
-const bytes = (n: number) =>
-  n >= 1024 ** 3
-    ? `${(n / 1024 ** 3).toFixed(1)} GB`
-    : `${Math.ceil(n / 1024 ** 2)} MB`;
+import { api, post, formatBytes as bytes, type Model } from "./api";
 const host = (command: string, data: object = {}) =>
   window.crackedcodeWorkbench?.post({ command, ...data });
 function AccessActions({ repo }: { repo: string }) {
@@ -60,8 +56,8 @@ function MediaRequirements({ requirements }: { requirements: any[] }) {
           <dd>
             {r.detail}
             {r.repairApp && (
-              <button onClick={() => host("library-app-download")}>
-                <ExternalLink size={13} /> Get crackedcode for Mac
+              <button onClick={() => host("library-reinstall")}>
+                <ExternalLink size={13} /> Reinstall crackedcode
               </button>
             )}
           </dd>
@@ -129,11 +125,7 @@ export default function ModelLibrary() {
     let live = true;
     const start = async () => {
       try {
-        const b = await api("/bootstrap");
-        setToken(b.clientToken);
-        setOffline(b.offline);
         await refresh();
-
         host("ready-ui");
       } catch (e) {
         if (live) setError((e as Error).message);
@@ -645,8 +637,8 @@ export default function ModelLibrary() {
             </button>
           )}
           {/bundled.*missing/i.test(error) && (
-            <button onClick={() => host("library-app-download")}>
-              Get crackedcode for Mac
+            <button onClick={() => host("library-reinstall")}>
+              Reinstall crackedcode
             </button>
           )}
           <button aria-label="Dismiss error" onClick={() => setError("")}>

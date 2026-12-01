@@ -1,23 +1,12 @@
-export let clientToken = "";
-export const setToken = (token: string) => {
-  clientToken = token;
-};
-let tokenRequest: Promise<void> | null = null;
-// Every route except bootstrap requires the token, so fetch it before the first call.
-function ensureToken() {
-  if (clientToken) return Promise.resolve();
-  tokenRequest ??= fetch("/api/bootstrap")
-    .then((r) => r.json())
-    .then((b) => setToken(b.clientToken))
-    .finally(() => (tokenRequest = null));
-  return tokenRequest;
-}
-export async function api<T = any>(
-  route: string,
-  options: RequestInit = {},
-): Promise<T> {
-  if (route !== "/bootstrap") await ensureToken();
-  const r = await fetch("/api" + route, {
+// Every route except /bootstrap requires the token that /bootstrap returns.
+let clientToken = "";
+let tokenRequest: Promise<unknown> | null = null;
+async function request(route: string, options: RequestInit = {}) {
+  if (route !== "/bootstrap" && !clientToken)
+    await (tokenRequest ??= api("/bootstrap").finally(
+      () => (tokenRequest = null),
+    ));
+  return fetch("/api" + route, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -25,9 +14,25 @@ export async function api<T = any>(
       ...options.headers,
     },
   });
+}
+export async function api<T = any>(
+  route: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const r = await request(route, options);
   const data = await r.json();
   if (!r.ok) throw new Error(data.error || "Request failed");
+  if (route === "/bootstrap") clientToken = data.clientToken;
   return data;
+}
+// For streamed responses: returns the response once its headers arrive.
+export async function stream(route: string, body: unknown) {
+  const r = await request(route, {
+    method: "POST",
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) throw new Error((await r.json()).error || "Request failed");
+  return r;
 }
 export const post = <T = any>(route: string, data: unknown = {}) =>
   api<T>(route, { method: "POST", body: JSON.stringify(data) });
@@ -148,3 +153,7 @@ declare global {
     MonacoEnvironment?: any;
   }
 }
+export const formatBytes = (n: number) =>
+  n >= 1024 ** 3
+    ? `${(n / 1024 ** 3).toFixed(1)} GB`
+    : `${Math.ceil(n / 1024 ** 2)} MB`;

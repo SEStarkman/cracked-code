@@ -25,24 +25,14 @@ import { state } from "./state.mjs";
 import { hardwareInfo, assessHardware, diskInfo } from "./hardware.mjs";
 import { verifiedDownload } from "./downloads.mjs";
 import { inspectMLX, mlxArchitectureSupport } from "./mlx-models.mjs";
+import { readCache as read, writeJSON as write } from "./json-file.mjs";
 const root = path.join(modelsDir, ".library"),
   jobs = new Map(),
   running = new Map(),
   plans = new Map(),
   cache = new Map();
-const read = async (f, d) =>
-  fs
-    .readFile(f, "utf8")
-    .then(JSON.parse)
-    .catch(() => d);
 const hash = (b) => crypto.createHash("sha256").update(b).digest("hex");
 
-async function write(f, value) {
-  await fs.mkdir(path.dirname(f), { recursive: true });
-  const temp = f + "." + crypto.randomUUID() + ".tmp";
-  await fs.writeFile(temp, JSON.stringify(value), { mode: 0o600 });
-  await fs.rename(temp, f);
-}
 const metadataPending = new Map();
 async function discoveryMetadata(entry) {
   const key = hash(

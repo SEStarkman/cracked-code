@@ -9,18 +9,9 @@ import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { state } from "./state.mjs";
 import { verifiedDownload } from "./downloads.mjs";
-import { mediaAsset, saveAsset } from "./media.mjs";
-import {
-  nativeRoot,
-  nativeLock,
-  nativeRead as read,
-  nativeWrite as write,
-  nativeId as uuid,
-  nativeCatalog,
-  nativeMediaArgs,
-  nativeBinary,
-  nativeMediaStatus,
-} from "./native-media.mjs";
+import { mediaId as uuid, mediaAsset, saveAsset } from "./media.mjs";
+import { readJSON as read, writeJSON as write } from "./json-file.mjs";
+import { nativeRoot, nativeLock, nativeMediaStatus } from "./native-media.mjs";
 export const trainingRuntime = JSON.parse(
   await fs.readFile(
     new URL("./training-runtime.json", import.meta.url),

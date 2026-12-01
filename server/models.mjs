@@ -98,7 +98,6 @@ export async function discoverModels() {
         if (stat.size < 1024 * 1024) continue;
         const siblings = await fs.readdir(dir);
         const projector = siblings.find((n) => /^mmproj.*\.gguf$/i.test(n));
-        const gb = stat.size / 1024 ** 3;
         const shard = e.name.match(/-(\d{5})-of-(\d{5})\.gguf$/i);
         if (shard && Number(shard[1]) !== 1) continue;
         let weightBytes = stat.size,

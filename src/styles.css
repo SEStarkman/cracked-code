@@ -1557,7 +1557,8 @@ html[data-desktop] .window-controls {
   color: #b79b8e;
 }
 .library-dialog {
-  position: relative;
+  display: flex;
+  flex-direction: column;
   width: min(1100px, 100%);
   height: min(820px, 100%);
   overflow: auto;
@@ -1566,10 +1567,8 @@ html[data-desktop] .window-controls {
   border-radius: 10px;
 }
 .library-dialog > .icon-button {
-  position: absolute;
-  top: 10px;
-  right: 10px;
-  z-index: 1;
+  align-self: flex-end;
+  margin: 6px 6px 0 0;
 }
 .small-dialog {
   display: flex;

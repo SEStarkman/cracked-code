@@ -1,7 +1,6 @@
 import test from "node:test";
 import http from "node:http";
 import assert from "node:assert/strict";
-import fs from "node:fs/promises";
 import path from "node:path";
 process.env.CRACKEDCODE_DATA_DIR = path.resolve(".tmp/test-api-state");
 process.env.CRACKEDCODE_WORKSPACE = path.resolve(".");

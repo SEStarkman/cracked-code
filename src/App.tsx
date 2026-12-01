@@ -51,8 +51,8 @@ import {
 import {
   api,
   post,
-  setToken,
-  clientToken,
+  stream,
+  formatBytes,
   type Message,
   type Chat,
   type Model,
@@ -62,10 +62,6 @@ import {
   type Proposal,
 } from "./api";
 const base = (p: string) => p.split("/").filter(Boolean).at(-1) || p;
-const size = (n: number) =>
-  n >= 1024 ** 3
-    ? (n / 1024 ** 3).toFixed(1) + " GB"
-    : (n / 1024 ** 2).toFixed(0) + " MB";
 const language = (p: string) =>
   ({
     ts: "typescript",
@@ -387,7 +383,6 @@ function CodingWorkspace() {
   }, []);
   const refreshSessions = useCallback(async () => {
     const b = await api("/bootstrap");
-    setToken(b.clientToken);
     setBoot(b);
     preferredModel.current = b.selectedModel || "";
     setSessions(b.sessions);
@@ -667,30 +662,18 @@ function CodingWorkspace() {
       }
     }
     setPrompt("");
-    setBusy(true);
     setError("");
     setStatus("Connecting");
     setPendingApproval(null);
     try {
-      const response = await fetch("/api/agent", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          "X-Crackedcode-Client": clientToken,
-        },
-        body: JSON.stringify({
-          sessionId: s.id,
-          resumeTaskId,
-          prompt: text,
-          modelId: selectedModel,
-          mode,
-          contextFile: activeFile || undefined,
-        }),
+      const response = await stream("/agent", {
+        sessionId: s.id,
+        resumeTaskId,
+        prompt: text,
+        modelId: selectedModel,
+        mode,
+        contextFile: activeFile || undefined,
       });
-      if (!response.ok) {
-        const d = await response.json();
-        throw new Error(d.error || "Response failed");
-      }
       const reader = response.body!.getReader(),
         decoder = new TextDecoder();
       let buffer = "";
@@ -1554,7 +1537,7 @@ function CodingWorkspace() {
                               <span>
                                 <strong>{m.name}</strong>
                                 <small>
-                                  {m.format} · {size(m.size)}
+                                  {m.format} · {formatBytes(m.size)}
                                   {!m.compatible
                                     ? " · " + (m.unavailable || "Unavailable")
                                     : ""}

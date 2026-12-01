@@ -31,9 +31,16 @@ import os from "node:os";
 import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { assetsRoot } from "./assets.mjs";
-import { mediaDir, mediaAsset, saveAsset, removeAsset } from "./media.mjs";
+import {
+  mediaDir,
+  mediaId,
+  mediaAsset,
+  saveAsset,
+  removeAsset,
+} from "./media.mjs";
 import { state } from "./state.mjs";
 import { verifiedDownload } from "./downloads.mjs";
+import { readJSON as read, writeJSON as write } from "./json-file.mjs";
 export const nativeCatalog = JSON.parse(
   await fs.readFile(
     new URL("./native-media-catalog.json", import.meta.url),
@@ -45,31 +52,7 @@ const root = nativeRoot;
 export const nativeBinary =
   process.env.CRACKEDCODE_DIFFUSION_PATH ||
   path.join(assetsRoot, "diffusion/sd-cli");
-export const nativeRead = async (file, fallback) => {
-  try {
-    return JSON.parse(await fs.readFile(file, "utf8"));
-  } catch (e) {
-    if (e.code === "ENOENT") return fallback;
-    throw e;
-  }
-};
-export const nativeWrite = async (file, data) => {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const temp = file + "." + crypto.randomUUID() + ".tmp";
-  await fs.writeFile(temp, JSON.stringify(data, null, 2), { mode: 0o600 });
-  await fs.rename(temp, file);
-};
-export const nativeId = (v) => {
-  if (
-    typeof v !== "string" ||
-    !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v)
-  )
-    throw Error("Invalid media ID");
-  return v;
-};
-const read = nativeRead,
-  write = nativeWrite,
-  id = nativeId,
+const id = mediaId,
   lock = nativeLock,
   binary = nativeBinary;
 const file = (p, a) => path.join(root, "models", p.id, a.filename);
@@ -78,19 +61,14 @@ async function syncMediaPacks() {
   const directory = path.join(root, "library/installed");
   for (const name of await fs.readdir(directory).catch(() => [])) {
     if (!/^media-[a-f0-9]{24}\.json$/.test(name)) continue;
-    const pack = await nativeRead(path.join(directory, name), null).catch(
-      () => null,
-    );
+    const pack = await read(path.join(directory, name), null).catch(() => null);
     if (validMediaPack(pack) && !nativeCatalog.some((p) => p.id === pack.id))
       nativeCatalog.push(pack);
   }
 }
 export async function registerMediaPack(pack) {
   if (!validMediaPack(pack)) throw Error("Invalid media pipeline manifest");
-  await nativeWrite(
-    path.join(root, "library/installed", pack.id + ".json"),
-    pack,
-  );
+  await write(path.join(root, "library/installed", pack.id + ".json"), pack);
   await syncMediaPacks();
 }
 const downloads = new Map();
@@ -213,7 +191,7 @@ export async function nativeMediaStatus() {
         files: nativeCatalog.find((a) => a.id === p.id)?.files.length,
         size: p.size,
         setupError: !available
-          ? "Bundled media engine is missing or unsupported. Install a complete crackedcode app for Apple silicon and macOS 26 or later."
+          ? "Bundled media engine is missing or unsupported. Reinstall crackedcode on Apple silicon with macOS 26 or later."
           : (p.pipeline || p.id) === "ltx"
             ? runtime.reason || runtime.setup?.error
             : null,

@@ -2,28 +2,18 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { dataDir } from "./state.mjs";
+import { readJSON as read, writeJSON as write } from "./json-file.mjs";
 export const mediaDir =
   process.env.CRACKEDCODE_MEDIA_DIR || path.join(dataDir, "media");
-const uuid = (v) => {
-  if (typeof v !== "string" || !/^[a-f0-9-]{36}$/.test(v))
+export const mediaId = (v) => {
+  if (
+    typeof v !== "string" ||
+    !/^[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}$/.test(v)
+  )
     throw Error("Invalid media ID");
   return v;
 };
-const read = async (file, fallback) => {
-  try {
-    return JSON.parse(await fs.readFile(file, "utf8"));
-  } catch (e) {
-    if (e.code === "ENOENT") return fallback;
-    throw e;
-  }
-};
-const write = async (file, data) => {
-  await fs.mkdir(path.dirname(file), { recursive: true });
-  const tmp = file + "." + crypto.randomUUID() + ".tmp";
-  await fs.writeFile(tmp, JSON.stringify(data, null, 2), { mode: 0o600 });
-  await fs.rename(tmp, file);
-};
-const assetFile = (id) => path.join(mediaDir, "assets", uuid(id) + ".json");
+const assetFile = (id) => path.join(mediaDir, "assets", mediaId(id) + ".json");
 function imageType(bytes) {
   if (
     bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
@@ -57,7 +47,10 @@ export async function mediaAsset(id) {
   const a = await read(assetFile(id));
   if (!a || !["png", "jpg", "webp", "mp4", "webm"].includes(a.ext))
     throw Error("Media output not found");
-  return { ...a, path: path.join(mediaDir, "assets", uuid(id) + "." + a.ext) };
+  return {
+    ...a,
+    path: path.join(mediaDir, "assets", mediaId(id) + "." + a.ext),
+  };
 }
 export async function mediaPreview(id) {
   const a = await mediaAsset(id);
@@ -73,7 +66,7 @@ export async function mediaPreview(id) {
   };
 }
 export async function removeAsset(id) {
-  const a = await read(assetFile(uuid(id)));
+  const a = await read(assetFile(mediaId(id)));
   if (!a) return;
   await fs.rm(path.join(mediaDir, "assets", id + "." + a.ext), { force: true });
   await fs.rm(assetFile(id), { force: true });
