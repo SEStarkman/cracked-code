@@ -23,6 +23,11 @@ export async function verifyVideoVendor(
   for (const a of p.files) {
     if (path.isAbsolute(a.filename) || a.filename.split("/").includes(".."))
       throw Error("Invalid vendor path");
+    // A locally changed upstream file must record what upstream shipped.
+    if (a.modified && !/^[a-f0-9]{64}$/.test(a.upstreamSha256 || ""))
+      throw Error(
+        "Modified vendor file lacks its upstream hash: " + a.filename,
+      );
     const bytes = await fs.readFile(path.join(root, a.filename));
     if (
       bytes.length !== a.size ||
