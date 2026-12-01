@@ -453,7 +453,7 @@ export async function mediaLibraryRepository({ repo, revision, task }) {
       files: v.pack.files.length,
       size: v.pack.size,
       setupError: !native.available
-        ? "The bundled media engine is missing or unsupported. Install the complete Apple-silicon crackedcode app on macOS 26 or later."
+        ? "The bundled media engine is missing or unsupported. Reinstall crackedcode on Apple silicon with macOS 26 or later."
         : v.pack.pipeline === "ltx"
           ? videoRuntime.reason || videoRuntime.setup?.error
           : null,
