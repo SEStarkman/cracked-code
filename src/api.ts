@@ -2,10 +2,21 @@ export let clientToken = "";
 export const setToken = (token: string) => {
   clientToken = token;
 };
+let tokenRequest: Promise<void> | null = null;
+// Every route except bootstrap requires the token, so fetch it before the first call.
+function ensureToken() {
+  if (clientToken) return Promise.resolve();
+  tokenRequest ??= fetch("/api/bootstrap")
+    .then((r) => r.json())
+    .then((b) => setToken(b.clientToken))
+    .finally(() => (tokenRequest = null));
+  return tokenRequest;
+}
 export async function api<T = any>(
   route: string,
   options: RequestInit = {},
 ): Promise<T> {
+  if (route !== "/bootstrap") await ensureToken();
   const r = await fetch("/api" + route, {
     ...options,
     headers: {

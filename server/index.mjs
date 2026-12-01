@@ -82,7 +82,7 @@ import {
   approveRun,
   resolveReview,
 } from "./agent.mjs";
-import { applyProposal, browsePage } from "./tools.mjs";
+import { applyProposal, browsePage, protectApiPort } from "./tools.mjs";
 const clientToken = crypto.randomBytes(24).toString("hex");
 const allowedOrigins = new Set([
   "http://127.0.0.1:4387",
@@ -105,7 +105,7 @@ async function body(req, limit = 2 * 1024 * 1024) {
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export function createServer() {
-  return http.createServer(async (req, res) => {
+  const server = http.createServer(async (req, res) => {
     try {
       if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || "")) {
         json(res, 403, { error: "Invalid host" });
@@ -124,8 +124,10 @@ export function createServer() {
       const route = u.pathname;
       const method = req.method;
       if (route.startsWith("/api/")) {
+        // Page loads and image tags cannot send this header, so every route but
+        // bootstrap needs it, reads included.
         if (
-          method !== "GET" &&
+          route !== "/api/bootstrap" &&
           req.headers["x-crackedcode-client"] !== clientToken
         ) {
           json(res, 403, { error: "Invalid client token" });
@@ -511,6 +513,8 @@ export function createServer() {
       } else json(res, e.code === "ENOENT" ? 404 : 400, { error: e.message });
     }
   });
+  server.on("listening", () => protectApiPort(server.address().port));
+  return server;
 }
 export async function startServer() {
   const server = createServer();
