@@ -324,5 +324,8 @@ test("a manual check during a background check gets its own answer", async () =>
   finish(new Response(JSON.stringify(release("0.11.0"))));
   await Promise.all([background, manual]);
   assert.equal(f.calls.length, 2);
-  assert.deepEqual(f.events.map(([status]) => status), ["available"]);
+  assert.deepEqual(
+    f.events.map(([status]) => status),
+    ["available"],
+  );
 });

@@ -50,7 +50,8 @@ export function progressTracker() {
       return out.status === "File change applied" || out.proposalId
         ? [["proposal", args.path, args.content]]
         : [];
-    if(name === "project_context")return (out.files||[]).map(f=>["indexed-file",f.path,f.hash]);
+    if (name === "project_context")
+      return (out.files || []).map((f) => ["indexed-file", f.path, f.hash]);
     if (name === "run_command" || name === "run_checks")
       return Number.isInteger(out.exitCode)
         ? [["command-result", out.exitCode, text(out.output || "")]]

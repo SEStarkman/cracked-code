@@ -150,6 +150,11 @@ test("file chunks assemble once, reject replay and retain original stale-write c
   );
   await assert.rejects(applyProposal(conflict.id, true), /changed on disk/);
 });
-test('command-disabled mode removes both general execution and verification tools',async()=>{
- const{definitions}=await import('../server/tools.mjs');const tools=definitions(true,false,{allowCommands:false});assert.ok(tools.some(t=>t.function.name==='propose_file'));assert.ok(!tools.some(t=>['run_command','run_checks'].includes(t.function.name)));
+test("command-disabled mode removes both general execution and verification tools", async () => {
+  const { definitions } = await import("../server/tools.mjs");
+  const tools = definitions(true, false, { allowCommands: false });
+  assert.ok(tools.some((t) => t.function.name === "propose_file"));
+  assert.ok(
+    !tools.some((t) => ["run_command", "run_checks"].includes(t.function.name)),
+  );
 });

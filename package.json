@@ -11,6 +11,8 @@
     "build": "vite build",
     "start": "node server/index.mjs",
     "check": "tsc --noEmit && node --check server/index.mjs && node --check workbench/extension.cjs && node --check workbench/bridge.js",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "test": "node --experimental-test-module-mocks --test tests/*.test.mjs",
     "icon": "node scripts/make-icon.mjs",
     "release:version": "node scripts/version-release.mjs",

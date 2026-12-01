@@ -32,7 +32,10 @@ export function approveRun(approvalId, accept, remember) {
   if (accept && remember) {
     const value =
       remember === "prefix"
-        ? suggestedPrefix(command, commandSettings(currentRun.workspace).denylist)
+        ? suggestedPrefix(
+            command,
+            commandSettings(currentRun.workspace).denylist,
+          )
         : command;
     if (!value) throw Error("This command cannot be allowed by prefix");
     allowCommand(currentRun.workspace, remember, value);
@@ -86,7 +89,8 @@ export async function runAgent(
         run.commands.set(approvalId, command);
       }),
   };
-  run.allowCommands = commandSandboxAvailable &&
+  run.allowCommands =
+    commandSandboxAvailable &&
     !/\b(?:(?:do not|don't|never)\s+(?:run|execute)\s+(?:any\s+)?(?:commands?|tests?|shell)|no\s+commands?)\b/i.test(
       (resumeTaskId
         ? session.tasks.find((t) => t.id === resumeTaskId)?.objective + "\n"

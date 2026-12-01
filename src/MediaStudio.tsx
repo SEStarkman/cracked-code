@@ -24,7 +24,12 @@ type Asset = {
   size: number;
   label?: string;
 };
-type Character = { id: string; name: string; references: string[]; training?: {status: string} };
+type Character = {
+  id: string;
+  name: string;
+  references: string[];
+  training?: { status: string };
+};
 type Job = {
   id: string;
   engine?: string;
@@ -46,12 +51,19 @@ type Job = {
   shot?: number;
   totalShots?: number;
   secondsGenerated?: number;
-  continuity?: {mode:string;windows:number};
+  continuity?: { mode: string; windows: number };
   shots?: { seconds: number; frames: number }[];
   duration?: number;
   frames?: number;
   fps?: number;
-  edit?: { source: string; sourceMime?: string; mask: string; startSeconds?: number; endSeconds?: number; decision?: string };
+  edit?: {
+    source: string;
+    sourceMime?: string;
+    mask: string;
+    startSeconds?: number;
+    endSeconds?: number;
+    decision?: string;
+  };
 };
 type VideoOptions = {
   lengths: number[];
@@ -69,17 +81,23 @@ type Pack = {
   compatible: boolean;
   hidden?: boolean;
   videoOptions?: VideoOptions | null;
-  download?: { status: string; bytes: number; error?: string;runtime?:boolean };
+  download?: {
+    status: string;
+    bytes: number;
+    error?: string;
+    runtime?: boolean;
+  };
 };
 type Engine = {
   available: boolean;
   supported: boolean;
   memoryGB: number;
   packs: Pack[];
-  selection?: {image:string;video:string};
+  selection?: { image: string; video: string };
   regionEdit?: { image: boolean; video: boolean };
 };
-const sizeKey = (s: { width: number; height: number }) => `${s.width}x${s.height}`;
+const sizeKey = (s: { width: number; height: number }) =>
+  `${s.width}x${s.height}`;
 export default function MediaStudio() {
   const [engine, setEngine] = useState<Engine>(),
     [kind, setKind] = useState("image"),
@@ -121,17 +139,34 @@ export default function MediaStudio() {
     effectiveReferences = [
       ...new Set([...(pickedCharacter?.references || []), ...references]),
     ];
-  const pack = engine?.packs.find((p) => p.id === (kind === "image" ? engine?.selection?.image || "klein" : engine?.selection?.video || "ltx")),
+  const pack = engine?.packs.find(
+      (p) =>
+        p.id ===
+        (kind === "image"
+          ? engine?.selection?.image || "klein"
+          : engine?.selection?.video || "ltx"),
+    ),
     needsImage = kind === "video" && !pickedCharacter?.training;
   const videoOptions = kind === "video" ? pack?.videoOptions : undefined,
-    length = videoOptions?.lengths.includes(videoLength as number) ? (videoLength as number) : videoOptions?.defaultLength,
-    resolution = videoOptions?.resolutions.find((r) => sizeKey(r) === videoSize) || videoOptions?.defaultResolution,
+    length = videoOptions?.lengths.includes(videoLength as number)
+      ? (videoLength as number)
+      : videoOptions?.defaultLength,
+    resolution =
+      videoOptions?.resolutions.find((r) => sizeKey(r) === videoSize) ||
+      videoOptions?.defaultResolution,
     fixKind = asset?.mime.startsWith("video/") ? "video" : "image",
-    canFix = !!asset && !!engine?.regionEdit?.[fixKind] && (!selectedJob || selectedJob.status === "complete"),
-    comparing = !!selectedJob?.edit && selectedJob.status === "complete" && !!asset;
+    canFix =
+      !!asset &&
+      !!engine?.regionEdit?.[fixKind] &&
+      (!selectedJob || selectedJob.status === "complete"),
+    comparing =
+      !!selectedJob?.edit && selectedJob.status === "complete" && !!asset;
   const packsReady =
     !!pack?.installed &&
-    (!needsImage || !!engine?.packs.find((p) => p.id === (engine?.selection?.image || "klein"))?.installed);
+    (!needsImage ||
+      !!engine?.packs.find(
+        (p) => p.id === (engine?.selection?.image || "klein"),
+      )?.installed);
   async function refresh() {
     if (refreshing.current) return;
     refreshing.current = true;
@@ -149,10 +184,19 @@ export default function MediaStudio() {
       refreshing.current = false;
     }
   }
-  useEffect(()=>{
-    const listener=(event:Event)=>{const m=(event as CustomEvent).detail;if(m.command!=="media-kind"||!["image","video"].includes(m.kind))return;setKind(m.kind);api<Engine>("/media/native/status").then(setEngine).catch(e=>setError(e.message));};
-    window.addEventListener("crackedcode-command",listener);return()=>window.removeEventListener("crackedcode-command",listener);
-  },[]);
+  useEffect(() => {
+    const listener = (event: Event) => {
+      const m = (event as CustomEvent).detail;
+      if (m.command !== "media-kind" || !["image", "video"].includes(m.kind))
+        return;
+      setKind(m.kind);
+      api<Engine>("/media/native/status")
+        .then(setEngine)
+        .catch((e) => setError(e.message));
+    };
+    window.addEventListener("crackedcode-command", listener);
+    return () => window.removeEventListener("crackedcode-command", listener);
+  }, []);
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -304,14 +348,18 @@ export default function MediaStudio() {
     if (!file) return;
     setError("");
     try {
-      if (file.size > 64 * 1024 ** 2) throw Error("Choose an image or a video under 64 MB");
+      if (file.size > 64 * 1024 ** 2)
+        throw Error("Choose an image or a video under 64 MB");
       const base64 = await new Promise<string>((resolve, reject) => {
         const r = new FileReader();
         r.onload = () => resolve(String(r.result).split(",")[1]);
         r.onerror = () => reject(Error("Could not read file"));
         r.readAsDataURL(file);
       });
-      const a = await post<Asset>("/media/open", { base64, filename: file.name });
+      const a = await post<Asset>("/media/open", {
+        base64,
+        filename: file.name,
+      });
       setSelected("");
       setOpened(a);
     } catch (e) {
@@ -323,7 +371,10 @@ export default function MediaStudio() {
     setPending(true);
     setError("");
     try {
-      const j = await post<Job>("/media/native/edits", { source: asset.id, ...region });
+      const j = await post<Job>("/media/native/edits", {
+        source: asset.id,
+        ...region,
+      });
       setFixing(false);
       setSelected(j.id);
       await refresh();
@@ -335,7 +386,8 @@ export default function MediaStudio() {
   }
   async function decide(keep: boolean) {
     if (!selectedJob) return;
-    const id = selectedJob.id, source = selectedJob.edit?.source;
+    const id = selectedJob.id,
+      source = selectedJob.edit?.source;
     await action(async () => {
       await post("/media/native/edits/decision", { id, keep });
       if (!keep) {
@@ -352,14 +404,20 @@ export default function MediaStudio() {
     try {
       const j = await post<Job>("/media/native/jobs", {
         kind,
-        imageModel:engine?.selection?.image || "klein",
-        videoModel:engine?.selection?.video || "ltx",
+        imageModel: engine?.selection?.image || "klein",
+        videoModel: engine?.selection?.video || "ltx",
         prompt,
         references,
         characterId: character || undefined,
         advanced,
         ...(kind === "video" && videoOptions && length && resolution
-          ? { video: { seconds: length, width: resolution.width, height: resolution.height } }
+          ? {
+              video: {
+                seconds: length,
+                width: resolution.width,
+                height: resolution.height,
+              },
+            }
           : {}),
       });
       setSelected(j.id);
@@ -463,76 +521,113 @@ export default function MediaStudio() {
                 <X size={16} />
               </button>
             </header>
-            {engine?.packs.filter(p=>!p.hidden).map((p) => (
-              <div className="media-model-entry" key={p.id}>
-                <div>
-                  <strong>{p.name}</strong>
-                  <small>
-                    {p.kind === "image" ? "Images & references" : "Video"} ·{" "}
-                    {(p.size / 1024 ** 3).toFixed(1)} GB · ≈{" "}
-                    {p.estimatedMemoryGB} GB memory
-                  </small>
-                  <button
-                    onClick={() =>
-                      window.crackedcodeWorkbench?.post({
-                        command: "media-native-source",
-                        id: p.id,
-                      })
-                    }
-                  >
-                    Source & license
-                  </button>
-                </div>
-                {p.installed ? (
-                  <span>Downloaded</span>
-                ) : p.download &&
-                  ["downloading", "verifying", "installing"].includes(p.download.status) ? (
+            {engine?.packs
+              .filter((p) => !p.hidden)
+              .map((p) => (
+                <div className="media-model-entry" key={p.id}>
                   <div>
-                    <span>
-                      {p.download.runtime ? "Installing runtime" : p.download.status + " · " + Math.round((p.download.bytes / p.size) * 100) + "%"}
-                    </span>
+                    <strong>{p.name}</strong>
+                    <small>
+                      {p.kind === "image" ? "Images & references" : "Video"} ·{" "}
+                      {(p.size / 1024 ** 3).toFixed(1)} GB · ≈{" "}
+                      {p.estimatedMemoryGB} GB memory
+                    </small>
                     <button
                       onClick={() =>
-                        action(() => post("/media/native/pause", { id: p.id }))
+                        window.crackedcodeWorkbench?.post({
+                          command: "media-native-source",
+                          id: p.id,
+                        })
                       }
                     >
-                      Pause
+                      Source & license
                     </button>
                   </div>
-                ) : (
-                  <button
-                    className="primary"
-                    disabled={!p.compatible}
-                    onClick={() =>
-                      action(() => post("/media/native/install", { id: p.id }))
-                    }
-                  >
-                    {p.download ? "Resume" : "Download"}
-                  </button>
-                )}
-                {p.download?.error && (
-                  <small className="media-download-error">
-                    {p.download.error}
-                  </small>
-                )}
-                {!p.compatible && (
-                  <small>
-                    Requires macOS 26 and approximately {p.estimatedMemoryGB} GB
-                    memory
-                  </small>
-                )}
-              </div>
-            ))}
+                  {p.installed ? (
+                    <span>Downloaded</span>
+                  ) : p.download &&
+                    ["downloading", "verifying", "installing"].includes(
+                      p.download.status,
+                    ) ? (
+                    <div>
+                      <span>
+                        {p.download.runtime
+                          ? "Installing runtime"
+                          : p.download.status +
+                            " · " +
+                            Math.round((p.download.bytes / p.size) * 100) +
+                            "%"}
+                      </span>
+                      <button
+                        onClick={() =>
+                          action(() =>
+                            post("/media/native/pause", { id: p.id }),
+                          )
+                        }
+                      >
+                        Pause
+                      </button>
+                    </div>
+                  ) : (
+                    <button
+                      className="primary"
+                      disabled={!p.compatible}
+                      onClick={() =>
+                        action(() =>
+                          post("/media/native/install", { id: p.id }),
+                        )
+                      }
+                    >
+                      {p.download ? "Resume" : "Download"}
+                    </button>
+                  )}
+                  {p.download?.error && (
+                    <small className="media-download-error">
+                      {p.download.error}
+                    </small>
+                  )}
+                  {!p.compatible && (
+                    <small>
+                      Requires macOS 26 and approximately {p.estimatedMemoryGB}{" "}
+                      GB memory
+                    </small>
+                  )}
+                </div>
+              ))}
           </section>
         </div>
       )}
-      <CharacterStudio open={trainingOpen} close={()=>setTrainingOpen(false)} imagePack={engine?.packs.find(p=>p.id==="klein")} onChange={refresh}/>
+      <CharacterStudio
+        open={trainingOpen}
+        close={() => setTrainingOpen(false)}
+        imagePack={engine?.packs.find((p) => p.id === "klein")}
+        onChange={refresh}
+      />
       <div className="media-body">
         <form className="media-controls" onSubmit={generate}>
           <label className="media-character-select">
             Model
-            <select aria-label="Generation model" value={pack?.id || (kind === "image" ? "klein" : "ltx")} onChange={e=>action(()=>post("/media/native/selection",{kind,id:e.target.value}))}>
-              {engine?.packs.filter(p=>p.kind===kind&&!p.hidden&&(p.installed||p.id===pack?.id)).map(p=><option key={p.id} value={p.id} disabled={!p.installed}>{p.name}</option>)}
+            <select
+              aria-label="Generation model"
+              value={pack?.id || (kind === "image" ? "klein" : "ltx")}
+              onChange={(e) =>
+                action(() =>
+                  post("/media/native/selection", { kind, id: e.target.value }),
+                )
+              }
+            >
+              {engine?.packs
+                .filter(
+                  (p) =>
+                    p.kind === kind &&
+                    !p.hidden &&
+                    (p.installed || p.id === pack?.id),
+                )
+                .map((p) => (
+                  <option key={p.id} value={p.id} disabled={!p.installed}>
+                    {p.name}
+                  </option>
+                ))}
             </select>
           </label>
           <label>
@@ -554,7 +649,11 @@ export default function MediaStudio() {
             <div className="media-video-options">
               <label className="media-character-select">
                 Length
-                <select aria-label="Video length" value={length} onChange={(e) => setVideoLength(Number(e.target.value))}>
+                <select
+                  aria-label="Video length"
+                  value={length}
+                  onChange={(e) => setVideoLength(Number(e.target.value))}
+                >
                   {videoOptions.lengths.map((s) => (
                     <option key={s} value={s}>
                       {s} s
@@ -564,7 +663,11 @@ export default function MediaStudio() {
               </label>
               <label className="media-character-select">
                 Resolution
-                <select aria-label="Video resolution" value={sizeKey(resolution)} onChange={(e) => setVideoSize(e.target.value)}>
+                <select
+                  aria-label="Video resolution"
+                  value={sizeKey(resolution)}
+                  onChange={(e) => setVideoSize(e.target.value)}
+                >
                   {videoOptions.resolutions.map((r) => (
                     <option key={sizeKey(r)} value={sizeKey(r)}>
                       {r.width} × {r.height}
@@ -586,12 +689,22 @@ export default function MediaStudio() {
               <option value="">None</option>
               {characters.map((c) => (
                 <option key={c.id} value={c.id}>
-                  {c.name}{c.training?.status === "trained" ? " · Trained" : " · References"}
+                  {c.name}
+                  {c.training?.status === "trained"
+                    ? " · Trained"
+                    : " · References"}
                 </option>
               ))}
             </select>
           </label>
-          <button type="button" className="media-train-character" onClick={()=>setTrainingOpen(true)}><UserRound size={14}/>Train character</button>
+          <button
+            type="button"
+            className="media-train-character"
+            onClick={() => setTrainingOpen(true)}
+          >
+            <UserRound size={14} />
+            Train character
+          </button>
           <div className="media-reference-section">
             <div className="media-reference-heading">
               <span>References</span>
@@ -689,7 +802,10 @@ export default function MediaStudio() {
           <details className="media-advanced">
             <summary>Advanced</summary>
             <div className="media-fields">
-              {(kind === "video" ? ["seed"] : ["width", "height", "seed", "steps"]).map((key) => (
+              {(kind === "video"
+                ? ["seed"]
+                : ["width", "height", "seed", "steps"]
+              ).map((key) => (
                 <label key={key}>
                   {key[0].toUpperCase() + key.slice(1)}
                   <input
@@ -754,7 +870,12 @@ export default function MediaStudio() {
                 <figure key={label}>
                   {src ? (
                     fixKind === "video" ? (
-                      <video src={src} controls loop aria-label={label + " video"} />
+                      <video
+                        src={src}
+                        controls
+                        loop
+                        aria-label={label + " video"}
+                      />
                     ) : (
                       <img src={src} alt={label} />
                     )
@@ -766,43 +887,52 @@ export default function MediaStudio() {
               ))}
             </div>
           ) : (
-          <div className="media-preview">
-            {preview ? (
-              asset?.mime.startsWith("video/") ? (
-                <video
-                  key={asset.id}
-                  src={preview}
-                  controls
-                  aria-label="Generated video"
-                />
-              ) : (
-                <img src={preview} alt="Generated image" />
-              )
-            ) : (
-              <div className="media-preview-empty">
-                {selectedJob &&
-                ["running", "queued"].includes(selectedJob.status) ? (
-                  <>
-                    <RefreshCw size={30} className="spin" />
-                    <span>{selectedJob.stage || selectedJob.status}{selectedJob.totalShots ? ` · Shot ${selectedJob.shot}/${selectedJob.totalShots}` : selectedJob.secondsGenerated !== undefined && selectedJob.status === "running" ? ` · ${selectedJob.secondsGenerated}/${selectedJob.duration} s` : ""}</span>
-                    {selectedJob.progress && (
-                      <small>
-                        {selectedJob.progress.step} /{" "}
-                        {selectedJob.progress.total} steps
-                        {selectedJob.progress.step < selectedJob.progress.total
-                          ? " · " + selectedJob.progress.eta + " remaining"
-                          : ""}
-                      </small>
-                    )}
-                  </>
-                ) : kind === "image" ? (
-                  <ImageIcon size={45} />
+            <div className="media-preview">
+              {preview ? (
+                asset?.mime.startsWith("video/") ? (
+                  <video
+                    key={asset.id}
+                    src={preview}
+                    controls
+                    aria-label="Generated video"
+                  />
                 ) : (
-                  <Film size={45} />
-                )}
-              </div>
-            )}
-          </div>
+                  <img src={preview} alt="Generated image" />
+                )
+              ) : (
+                <div className="media-preview-empty">
+                  {selectedJob &&
+                  ["running", "queued"].includes(selectedJob.status) ? (
+                    <>
+                      <RefreshCw size={30} className="spin" />
+                      <span>
+                        {selectedJob.stage || selectedJob.status}
+                        {selectedJob.totalShots
+                          ? ` · Shot ${selectedJob.shot}/${selectedJob.totalShots}`
+                          : selectedJob.secondsGenerated !== undefined &&
+                              selectedJob.status === "running"
+                            ? ` · ${selectedJob.secondsGenerated}/${selectedJob.duration} s`
+                            : ""}
+                      </span>
+                      {selectedJob.progress && (
+                        <small>
+                          {selectedJob.progress.step} /{" "}
+                          {selectedJob.progress.total} steps
+                          {selectedJob.progress.step <
+                          selectedJob.progress.total
+                            ? " · " + selectedJob.progress.eta + " remaining"
+                            : ""}
+                        </small>
+                      )}
+                    </>
+                  ) : kind === "image" ? (
+                    <ImageIcon size={45} />
+                  ) : (
+                    <Film size={45} />
+                  )}
+                </div>
+              )}
+            </div>
           )}
           {!selectedJob && opened && !fixing && (
             <div className="media-output-bar">
@@ -818,7 +948,15 @@ export default function MediaStudio() {
           )}
           {selectedJob && !fixing && (
             <div className="media-output-bar">
-              <span>{selectedJob.stage || selectedJob.status}{selectedJob.totalShots ? ` · Shot ${selectedJob.shot}/${selectedJob.totalShots}` : selectedJob.secondsGenerated !== undefined && selectedJob.status === "running" ? ` · ${selectedJob.secondsGenerated}/${selectedJob.duration} s` : ""}</span>
+              <span>
+                {selectedJob.stage || selectedJob.status}
+                {selectedJob.totalShots
+                  ? ` · Shot ${selectedJob.shot}/${selectedJob.totalShots}`
+                  : selectedJob.secondsGenerated !== undefined &&
+                      selectedJob.status === "running"
+                    ? ` · ${selectedJob.secondsGenerated}/${selectedJob.duration} s`
+                    : ""}
+              </span>
               <div>
                 {comparing && !selectedJob.edit?.decision && (
                   <>
@@ -874,12 +1012,19 @@ export default function MediaStudio() {
               <details className="media-generation-details">
                 <summary>Generation details</summary>
                 <span>
-                  {engine?.packs.find(p => p.id === ((selectedJob.kind === "image"
-                    ? selectedJob.imageModel : selectedJob.videoModel) || selectedJob.model))?.name || selectedJob.model}{" "}
+                  {engine?.packs.find(
+                    (p) =>
+                      p.id ===
+                      ((selectedJob.kind === "image"
+                        ? selectedJob.imageModel
+                        : selectedJob.videoModel) || selectedJob.model),
+                  )?.name || selectedJob.model}{" "}
                   · {selectedJob.width}×{selectedJob.height} · Seed{" "}
                   {selectedJob.seed} · {selectedJob.references?.length || 0}{" "}
                   references
-                  {selectedJob.kind === "video" && selectedJob.duration ? ` · ${selectedJob.duration} s · ${selectedJob.continuity?.mode === "latent-carry" ? "Continuous" : `${selectedJob.shots?.length || 1} ${(selectedJob.shots?.length || 1) === 1 ? "shot" : "shots"}`}` : ""}
+                  {selectedJob.kind === "video" && selectedJob.duration
+                    ? ` · ${selectedJob.duration} s · ${selectedJob.continuity?.mode === "latent-carry" ? "Continuous" : `${selectedJob.shots?.length || 1} ${(selectedJob.shots?.length || 1) === 1 ? "shot" : "shots"}`}`
+                    : ""}
                 </span>
                 {selectedJob.outputs.slice(1).map((a) => (
                   <button key={a.id} onClick={() => addReference(a)}>

@@ -22,7 +22,17 @@ state ||= {
   sessions: [],
 };
 for (const session of state.sessions) {
-  for(const task of session.tasks||[]){if(task.status==="running")task.status="interrupted";for(const check of task.checks||[])if(["running","pending"].includes(check.status))check.status="interrupted";if(task.rollback?.status==="restoring"){task.rollback.status="interrupted";task.status="rollback-interrupted";task.verification="unverified";}}
+  for (const task of session.tasks || []) {
+    if (task.status === "running") task.status = "interrupted";
+    for (const check of task.checks || [])
+      if (["running", "pending"].includes(check.status))
+        check.status = "interrupted";
+    if (task.rollback?.status === "restoring") {
+      task.rollback.status = "interrupted";
+      task.status = "rollback-interrupted";
+      task.verification = "unverified";
+    }
+  }
   for (const event of session.events || []) {
     if (event.proposal?.status === "pending") event.proposal.status = "expired";
     if (event.type === "tool" && event.status === "running")

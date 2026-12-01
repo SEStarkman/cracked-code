@@ -5,13 +5,13 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import crypto from "node:crypto";
-await fs.mkdir(path.resolve(".tmp"), {recursive:true});
+await fs.mkdir(path.resolve(".tmp"), { recursive: true });
 const root = await fs.mkdtemp(path.resolve(".tmp/native-media-test-"));
 process.env.CRACKEDCODE_MEDIA_DIR = root;
 process.env.CRACKEDCODE_DATA_DIR = path.join(root, "state");
 process.env.CRACKEDCODE_DIFFUSION_PATH = path.join(root, "fixture-runtime");
 const m = await import("../server/native-media.mjs");
-const plan = input => m.nativeMediaPlan(input, {memoryGB:256});
+const plan = (input) => m.nativeMediaPlan(input, { memoryGB: 256 });
 const media = await import("../server/media.mjs");
 const { state } = await import("../server/state.mjs");
 const reference = crypto.randomUUID();
@@ -19,7 +19,7 @@ test("the library can read media status before the first download", async () => 
   await assert.rejects(fs.access(m.nativeRoot), { code: "ENOENT" });
   const status = await m.nativeMediaStatus();
   assert.ok(status.packs.length > 0);
-  assert.ok(status.packs.every(pack => !pack.filesInstalled));
+  assert.ok(status.packs.every((pack) => !pack.filesInstalled));
 });
 test("native routing chooses complete packs and automatic bounded defaults", () => {
   const image = plan({
@@ -223,19 +223,43 @@ test("native progress uses sampler timing, not tensor-loading counts", () => {
   );
 });
 
-test("native completion without an ETA advances from denoising into decoding",()=>{
+test("native completion without an ETA advances from denoising into decoding", () => {
   // Captured native CLI completion format; the earlier reader stayed at 29/30.
-  assert.deepEqual(m.nativeMediaProgress("\r  |==================================================| 30/30 -   2.40s/it\u001b[K",30),{step:30,total:30,eta:"00:00"});
-  assert.equal(m.nativeMediaProgress("|################| 30/149 - 2.9GB/s",30),null);
-  assert.equal(m.nativeMediaProgress("|================| 12/30 - 2.4s/it",30),null);
+  assert.deepEqual(
+    m.nativeMediaProgress(
+      "\r  |==================================================| 30/30 -   2.40s/it\u001b[K",
+      30,
+    ),
+    { step: 30, total: 30, eta: "00:00" },
+  );
+  assert.equal(
+    m.nativeMediaProgress("|################| 30/149 - 2.9GB/s", 30),
+    null,
+  );
+  assert.equal(
+    m.nativeMediaProgress("|================| 12/30 - 2.4s/it", 30),
+    null,
+  );
 });
 
 test("Qwen uses its own image preset for generation and video first frames", () => {
   for (const kind of ["image", "video"]) {
-    const p = plan({kind, imageModel: "qwen-image-21", prompt: "A red balloon"});
-    const args = m.nativeMediaArgs(p, {id: p.imageModel}, {
-      diffusion: "qwen-model", llm: "qwen-encoder", vae: "qwen-vae",
-    }, ["reference.png"], "output.png");
+    const p = plan({
+      kind,
+      imageModel: "qwen-image-21",
+      prompt: "A red balloon",
+    });
+    const args = m.nativeMediaArgs(
+      p,
+      { id: p.imageModel },
+      {
+        diffusion: "qwen-model",
+        llm: "qwen-encoder",
+        vae: "qwen-vae",
+      },
+      ["reference.png"],
+      "output.png",
+    );
     assert.equal(p.model, kind === "image" ? "qwen-image-21" : "ltx");
     assert.equal(args[args.indexOf("--llm") + 1], "qwen-encoder");
     assert.equal(args[args.indexOf("--backend") + 1], "te=cpu");

@@ -358,34 +358,64 @@ class AgentView {
           if (m.command === "library-open")
             await vscode.commands.executeCommand("crackedcode.library");
           if (m.command === "library-app-download")
-            await vscode.env.openExternal(vscode.Uri.parse(backend.release.repository + "/releases/latest"));
+            await vscode.env.openExternal(
+              vscode.Uri.parse(backend.release.repository + "/releases/latest"),
+            );
           if (m.command === "library-account") {
             if (backend.hub.hubConnected()) {
-              const choice = await vscode.window.showQuickPick(["Replace read token","Disconnect Hugging Face"], {title:"Hugging Face account"});
+              const choice = await vscode.window.showQuickPick(
+                ["Replace read token", "Disconnect Hugging Face"],
+                { title: "Hugging Face account" },
+              );
               if (!choice) return;
               if (choice.startsWith("Disconnect")) {
                 await context.secrets.delete("huggingFaceReadToken");
-                await context.globalState.update("hubAccountConnected",undefined);
+                await context.globalState.update(
+                  "hubAccountConnected",
+                  undefined,
+                );
                 backend.hub.setHubToken("");
                 return;
               }
             }
-            const value = await vscode.window.showInputBox({title:"Connect Hugging Face",prompt:"Paste a read token with access to your model repositories",password:true,ignoreFocusOut:true});
+            const value = await vscode.window.showInputBox({
+              title: "Connect Hugging Face",
+              prompt:
+                "Paste a read token with access to your model repositories",
+              password: true,
+              ignoreFocusOut: true,
+            });
             if (!value?.trim()) return;
-            const verified = await fetch("https://huggingface.co/api/whoami-v2",{headers:{Authorization:"Bearer "+value.trim()},signal:AbortSignal.timeout(15000)});
-            if (!verified.ok) throw Error("Hugging Face could not verify the token ("+verified.status+"). Check the token and retry.");
-            await context.secrets.store("huggingFaceReadToken",value.trim());
-            await context.globalState.update("hubAccountConnected",true);
+            const verified = await fetch(
+              "https://huggingface.co/api/whoami-v2",
+              {
+                headers: { Authorization: "Bearer " + value.trim() },
+                signal: AbortSignal.timeout(15000),
+              },
+            );
+            if (!verified.ok)
+              throw Error(
+                "Hugging Face could not verify the token (" +
+                  verified.status +
+                  "). Check the token and retry.",
+              );
+            await context.secrets.store("huggingFaceReadToken", value.trim());
+            await context.globalState.update("hubAccountConnected", true);
             backend.hub.setHubToken(value);
           }
           if (m.command === "library-token-page")
-            await vscode.env.openExternal(vscode.Uri.parse("https://huggingface.co/settings/tokens"));
+            await vscode.env.openExternal(
+              vscode.Uri.parse("https://huggingface.co/settings/tokens"),
+            );
           if (m.command === "library-reveal")
-            await vscode.commands.executeCommand("revealFileInOS",vscode.Uri.file(await backend.modelLibrary.downloadedFolder(m.id)));
+            await vscode.commands.executeCommand(
+              "revealFileInOS",
+              vscode.Uri.file(
+                await backend.modelLibrary.downloadedFolder(m.id),
+              ),
+            );
           if (m.command === "library-source") {
-            if (
-              !backend.hub.validHubRepo(m.repo)
-            )
+            if (!backend.hub.validHubRepo(m.repo))
               throw Error("Invalid model repository");
             await vscode.env.openExternal(
               vscode.Uri.parse("https://huggingface.co/" + m.repo),
@@ -559,11 +589,15 @@ async function offerSourceUpdate(release) {
     }
     const pid = Number(process.env.VSCODE_PID || process.ppid);
     const profile = paths.profileForStorage(context.globalStorageUri.fsPath);
-    const child = spawn(node, [helper, "--restart", String(pid), profile || ""], {
-      cwd: paths.installRoot(),
-      detached: true,
-      stdio: "ignore",
-    });
+    const child = spawn(
+      node,
+      [helper, "--restart", String(pid), profile || ""],
+      {
+        cwd: paths.installRoot(),
+        detached: true,
+        stdio: "ignore",
+      },
+    );
     await new Promise((resolve, reject) =>
       child.once("spawn", resolve).once("error", reject),
     );
@@ -668,11 +702,16 @@ async function activate(ctx) {
   backend.characterTraining = await load("character-training.mjs");
   backend.modelLibrary = await load("model-library.mjs");
   backend.hub = await load("hub-access.mjs");
-  const syncHubAccount = async () => backend.hub.setHubToken(await context.secrets.get("huggingFaceReadToken"));
-  if (context.globalState.get("hubAccountConnected")) await syncHubAccount().catch(()=>backend.hub.setHubToken(""));
-  context.subscriptions.push(context.secrets.onDidChange(e => {
-    if(e.key === "huggingFaceReadToken") syncHubAccount().catch(()=>backend.hub.setHubToken(""));
-  }));
+  const syncHubAccount = async () =>
+    backend.hub.setHubToken(await context.secrets.get("huggingFaceReadToken"));
+  if (context.globalState.get("hubAccountConnected"))
+    await syncHubAccount().catch(() => backend.hub.setHubToken(""));
+  context.subscriptions.push(
+    context.secrets.onDidChange((e) => {
+      if (e.key === "huggingFaceReadToken")
+        syncHubAccount().catch(() => backend.hub.setHubToken(""));
+    }),
+  );
   server = await api.startServer();
   endpoint = "http://127.0.0.1:" + server.address().port;
   token = (await request("/api/bootstrap")).clientToken;
@@ -699,8 +738,7 @@ async function activate(ctx) {
         const messages = {
           current: "You’re using the latest published crackedcode version.",
           offline: "Update checks are unavailable in Offline mode.",
-          unsupported:
-            "This system has no supported desktop source target.",
+          unsupported: "This system has no supported desktop source target.",
           unavailable: "Could not check for updates. Try again later.",
         };
         void vscode.window.showInformationMessage(messages[status]);

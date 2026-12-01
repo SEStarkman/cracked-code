@@ -38,9 +38,15 @@ await put("alpha/.tmp/wt-fix/.git", "gitdir: ../../.git/worktrees/wt-fix\n");
 // A second clone at the same commit, and a linked worktree of alpha.
 await repo("alpha-copy", "git@example.test:me/alpha.git", "a".repeat(40));
 await put("alpha-copy/src/module0.ts", "export function alpha0() {}\n");
-await put("alpha-feature/.git", `gitdir: ${parent}/alpha/.git/worktrees/alpha-feature\n`);
+await put(
+  "alpha-feature/.git",
+  `gitdir: ${parent}/alpha/.git/worktrees/alpha-feature\n`,
+);
 await put("alpha-feature/src/module0.ts", "export function feature() {}\n");
-await put(".worktrees/alpha-old/.git", "gitdir: /elsewhere/alpha/.git/worktrees/alpha-old\n");
+await put(
+  ".worktrees/alpha-old/.git",
+  "gitdir: /elsewhere/alpha/.git/worktrees/alpha-old\n",
+);
 await put(".worktrees/alpha-old/src/old.ts", "export function old() {}\n");
 // A nested repository with its own ignore rules and build output.
 await repo("pokeshop", "git@example.test:me/pokeshop.git", "b".repeat(40));
@@ -50,11 +56,17 @@ await put(
   "pokeshop/src/checkout.ts",
   "export function checkoutCart(items) {\n  return items.length;\n}\n",
 );
-await put("pokeshop/generated/client.ts", "export function generatedClient() {}\n");
+await put(
+  "pokeshop/generated/client.ts",
+  "export function generatedClient() {}\n",
+);
 await put("pokeshop/node_modules/lib/index.js", "export function dep() {}\n");
 await put("pokeshop/dist/app.js", "export function bundle() {}\n");
 await put("pokeshop/coverage/report.js", "export function covered() {}\n");
-await put("pokeshop/src/submodule/.git", "gitdir: ../../.git/modules/submodule\n");
+await put(
+  "pokeshop/src/submodule/.git",
+  "gitdir: ../../.git/modules/submodule\n",
+);
 await put("pokeshop/src/submodule/lib.ts", "export function vendored() {}\n");
 await put("work/beta/pyproject.toml", "[project]\nname='beta'\n");
 await put("work/beta/app.py", "def checkout():\n    return 1\n");
@@ -70,7 +82,9 @@ test("parent folders list projects and skip worktrees, duplicate clones and gene
     index.projects.find((p) => p.path === "alpha-copy").duplicateOf,
     "alpha",
   );
-  const skipped = Object.fromEntries(index.skipped.map((s) => [s.path, s.reason]));
+  const skipped = Object.fromEntries(
+    index.skipped.map((s) => [s.path, s.reason]),
+  );
   assert.equal(skipped["alpha-copy"], "duplicate clone");
   assert.equal(skipped["alpha-feature"], "git worktree");
   assert.equal(skipped[".worktrees/alpha-old"], "git worktree");
@@ -96,10 +110,18 @@ test("parent folders list projects and skip worktrees, duplicate clones and gene
 });
 
 test("a nested worktree is skipped by its .git file even under an unusual name", async () => {
-  await put("alpha/branches/fix-1/.git", `gitdir: ${parent}/alpha/.git/worktrees/fix-1\n`);
-  await put("alpha/branches/fix-1/src/module0.ts", "export function fix() {}\n");
+  await put(
+    "alpha/branches/fix-1/.git",
+    `gitdir: ${parent}/alpha/.git/worktrees/fix-1\n`,
+  );
+  await put(
+    "alpha/branches/fix-1/src/module0.ts",
+    "export function fix() {}\n",
+  );
   const index = await indexProject(parent);
-  assert.ok(!Object.keys(index.entries).some((f) => f.startsWith("alpha/branches/")));
+  assert.ok(
+    !Object.keys(index.entries).some((f) => f.startsWith("alpha/branches/")),
+  );
   assert.ok(index.skipped.some((s) => s.path === "alpha/branches/fix-1"));
   await fs.rm(path.join(parent, "alpha/branches"), { recursive: true });
 });
@@ -129,12 +151,18 @@ test("a request naming a project resolves straight to its subtree", async () => 
   assert.equal(resolveProject(projects, "beta tests fail")?.path, "work/beta");
   assert.equal(resolveProject(projects, "alpha-copy build")?.path, "alpha");
   assert.equal(resolveProject(projects, "what does this repo do"), null);
-  const context = await projectContext(parent, "How does checkout work in pokeshop?");
+  const context = await projectContext(
+    parent,
+    "How does checkout work in pokeshop?",
+  );
   assert.equal(context.project, "pokeshop");
   assert.ok(context.files.length > 0);
   assert.ok(context.files.every((f) => f.path.startsWith("pokeshop/")));
   assert.match(context.text, /Requested project: pokeshop\//);
-  assert.match(context.text, /Projects in this folder: alpha\/, pokeshop\/, work\/beta\//);
+  assert.match(
+    context.text,
+    /Projects in this folder: alpha\/, pokeshop\/, work\/beta\//,
+  );
   assert.match(context.text, /skipped 2 git worktrees, 1 duplicate clones/);
   const general = await projectContext(parent, "checkout");
   assert.equal(general.project, null);
@@ -153,7 +181,11 @@ test(
   { skip: !["darwin", "win32"].includes(process.platform) },
   async () => {
     const first = await warmWorkspace(parent);
-    assert.equal(await currentIndex(parent), first, "unchanged index is reused");
+    assert.equal(
+      await currentIndex(parent),
+      first,
+      "unchanged index is reused",
+    );
     await put("pokeshop/src/payment.ts", "export function payNow() {}\n");
     let next = first;
     for (let i = 0; i < 60 && next === first; i++) {

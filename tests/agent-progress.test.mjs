@@ -149,7 +149,10 @@ test("stopping mid-answer keeps the partial text in the chat", async () => {
   const events = await run();
   const end = events.findIndex((e) => e.type === "message-end");
   const error = events.findIndex((e) => e.type === "error");
-  assert.ok(end >= 0 && end < error, "partial answer is sent before the stop notice");
+  assert.ok(
+    end >= 0 && end < error,
+    "partial answer is sent before the stop notice",
+  );
   assert.equal(events[end].message.content, "1. The first electronic computer");
   assert.equal(events[end].message.interrupted, true);
   assert.deepEqual(

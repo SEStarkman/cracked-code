@@ -2,10 +2,20 @@ name: Install scripts
 # Runs the one-line installers the way users do, against the latest release.
 on:
   pull_request:
-    paths: ["scripts/install.sh", "scripts/install.ps1", ".github/workflows/install-scripts.yml"]
+    paths:
+      [
+        "scripts/install.sh",
+        "scripts/install.ps1",
+        ".github/workflows/install-scripts.yml",
+      ]
   push:
     branches: [main]
-    paths: ["scripts/install.sh", "scripts/install.ps1", ".github/workflows/install-scripts.yml"]
+    paths:
+      [
+        "scripts/install.sh",
+        "scripts/install.ps1",
+        ".github/workflows/install-scripts.yml",
+      ]
   workflow_dispatch:
 permissions:
   contents: read

@@ -1,6 +1,6 @@
-import {repositoryMetadata, repositoryAccess} from "./repository-files.mjs";
-import {validHubRepo} from "./hub-access.mjs";
-import {modelContextProfile} from "./model-context.mjs";
+import { repositoryMetadata, repositoryAccess } from "./repository-files.mjs";
+import { validHubRepo } from "./hub-access.mjs";
+import { modelContextProfile } from "./model-context.mjs";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { inspectMLX } from "./mlx-models.mjs";
@@ -178,7 +178,14 @@ export async function discoverModels() {
 }
 export const modelStatus = () => ({
   active: active
-    ? { id: active.id, endpoint: active.endpoint, owned: active.owned, contextTokens:active.contextTokens, kvMemoryGB:active.kvMemoryGB, memoryGB:active.memoryGB+(active.kvMemoryGB||0)*1.3 }
+    ? {
+        id: active.id,
+        endpoint: active.endpoint,
+        owned: active.owned,
+        contextTokens: active.contextTokens,
+        kvMemoryGB: active.kvMemoryGB,
+        memoryGB: active.memoryGB + (active.kvMemoryGB || 0) * 1.3,
+      }
     : null,
   loading: loading?.id || null,
   setup: mlxSetupStatus(),
@@ -263,9 +270,16 @@ export async function loadModel(id) {
     // macOS authorizes the physical path. Keep the stored model ID and permit
     // the same model directory when a profile lives behind a symlink.
     const modelDir = await fs.realpath(mlx ? m.path : path.dirname(m.path));
-    const modelPath = mlx ? modelDir : path.join(modelDir, path.basename(m.path));
+    const modelPath = mlx
+      ? modelDir
+      : path.join(modelDir, path.basename(m.path));
     const allow = mlx
-      ? [modelDir, await fs.realpath(mlxRoot), await fs.realpath(path.dirname(worker)), cache]
+      ? [
+          modelDir,
+          await fs.realpath(mlxRoot),
+          await fs.realpath(path.dirname(worker)),
+          cache,
+        ]
       : [modelDir, path.dirname(bin), cache];
     const parents = new Set();
     if (mlx)
@@ -276,10 +290,11 @@ export async function loadModel(id) {
           p = path.dirname(p);
         }
       }
-    if (process.platform === "darwin") await fs.writeFile(
-      profile,
-      `(version 1)\n(allow default)\n(deny network*)\n(allow network-bind (local ip "localhost:*"))\n(allow network-inbound (local ip "localhost:*"))\n(allow network-outbound (remote ip "localhost:*"))\n(deny file-read* (subpath "/Users"))\n${[...parents].map((p) => `(allow file-read-metadata (literal ${JSON.stringify(p)}))`).join("\n")}\n${allow.map((p) => `(allow file-read* (subpath ${JSON.stringify(p)}))`).join("\n")}\n(deny file-write*)\n(allow file-write* (subpath ${JSON.stringify(cache)}) (literal "/dev/null"))\n(deny process-exec)\n(allow process-exec (literal ${JSON.stringify(bin)}))\n`,
-    );
+    if (process.platform === "darwin")
+      await fs.writeFile(
+        profile,
+        `(version 1)\n(allow default)\n(deny network*)\n(allow network-bind (local ip "localhost:*"))\n(allow network-inbound (local ip "localhost:*"))\n(allow network-outbound (remote ip "localhost:*"))\n(deny file-read* (subpath "/Users"))\n${[...parents].map((p) => `(allow file-read-metadata (literal ${JSON.stringify(p)}))`).join("\n")}\n${allow.map((p) => `(allow file-read* (subpath ${JSON.stringify(p)}))`).join("\n")}\n(deny file-write*)\n(allow file-write* (subpath ${JSON.stringify(cache)}) (literal "/dev/null"))\n(deny process-exec)\n(allow process-exec (literal ${JSON.stringify(bin)}))\n`,
+      );
     const port = await new Promise((resolve, reject) => {
       const probe = net.createServer();
       probe.once("error", reject);
@@ -318,34 +333,50 @@ export async function loadModel(id) {
           "--parallel",
           "1",
           "-ngl",
-          process.platform === "darwin" && process.arch === "arm64" ? "99" : "0",
+          process.platform === "darwin" && process.arch === "arm64"
+            ? "99"
+            : "0",
           "--jinja",
           "--chat-template-kwargs",
           '{"enable_thinking":false}',
           "--n-predict",
           "6144",
         ];
-    if (!mlx && m.projector) args.push("--mmproj", path.join(modelDir, path.basename(m.projector)));
+    if (!mlx && m.projector)
+      args.push("--mmproj", path.join(modelDir, path.basename(m.projector)));
     lastLog = "";
     const mac = process.platform === "darwin";
-    const p = spawn(mac ? "/usr/bin/sandbox-exec" : bin, mac ? ["-f", profile, bin, ...args] : args, {
-      windowsHide: true,
-      cwd: cache,
-      env: {
-        ...(process.platform === "win32" ? {SystemRoot: process.env.SystemRoot, TEMP: cache, USERPROFILE: cache} : {}),
-        ...(process.platform === "linux" ? {LD_LIBRARY_PATH: path.dirname(bin)} : {}),
-        PATH: process.platform === "win32" ? path.dirname(bin) : "/usr/bin:/bin",
-        HOME: cache,
-        TMPDIR: cache + "/",
-        XDG_CACHE_HOME: cache,
-        HF_HOME: cache,
-        HF_HUB_OFFLINE: "1",
-        TRANSFORMERS_OFFLINE: "1",
-        HF_HUB_DISABLE_TELEMETRY: "1",
-        TOKENIZERS_PARALLELISM: "false",
+    const p = spawn(
+      mac ? "/usr/bin/sandbox-exec" : bin,
+      mac ? ["-f", profile, bin, ...args] : args,
+      {
+        windowsHide: true,
+        cwd: cache,
+        env: {
+          ...(process.platform === "win32"
+            ? {
+                SystemRoot: process.env.SystemRoot,
+                TEMP: cache,
+                USERPROFILE: cache,
+              }
+            : {}),
+          ...(process.platform === "linux"
+            ? { LD_LIBRARY_PATH: path.dirname(bin) }
+            : {}),
+          PATH:
+            process.platform === "win32" ? path.dirname(bin) : "/usr/bin:/bin",
+          HOME: cache,
+          TMPDIR: cache + "/",
+          XDG_CACHE_HOME: cache,
+          HF_HOME: cache,
+          HF_HUB_OFFLINE: "1",
+          TRANSFORMERS_OFFLINE: "1",
+          HF_HUB_DISABLE_TELEMETRY: "1",
+          TOKENIZERS_PARALLELISM: "false",
+        },
+        stdio: ["ignore", "pipe", "pipe"],
       },
-      stdio: ["ignore", "pipe", "pipe"],
-    });
+    );
     child = p;
     for (const stream of [p.stdout, p.stderr])
       stream.on("data", (b) => {
@@ -391,7 +422,7 @@ export async function repoFiles(repo) {
   if (state.offline)
     throw new Error("Downloads are unavailable in offline mode");
   const d = await repositoryMetadata(repo);
-  const access = await repositoryAccess(repo,d);
+  const access = await repositoryAccess(repo, d);
   if (access) throw Error(access);
   return {
     repo,
