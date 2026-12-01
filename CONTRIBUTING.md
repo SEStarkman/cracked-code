@@ -29,7 +29,7 @@ The one-line installers are `scripts/install.sh` and `scripts/install.ps1`; the 
 - Run `npm run format`, `npm run check`, `npm test`, `npm run build` and `git diff --check` before a PR.
 - Explain behavior, validation and remaining limitations in the PR. Never claim successful inference, identity preservation or release qualification from mocked tests.
 
-Native acceptance takes explicit model/cache inputs. Missing inputs must fail before starting the app; tests must not silently fall back to someone’s model directory.
+`node scripts/qualify-mlx-models.mjs [model ids]` runs live checks against MLX models installed on an Apple silicon Mac; it does not certify general coding quality. Native acceptance takes explicit model/cache inputs. Missing inputs must fail before starting the app; tests must not silently fall back to someone’s model directory.
 
 ## Security and licensing
 
