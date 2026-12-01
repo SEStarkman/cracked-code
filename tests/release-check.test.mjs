@@ -295,3 +295,34 @@ fs.writeFileSync(process.env.QA_LAUNCHED, JSON.stringify({args:process.argv.slic
     });
   },
 );
+test("an unanswered prompt never blocks later checks", async () => {
+  const events = [];
+  const f = fixture({
+    notify: (...args) => {
+      events.push(args);
+      return new Promise(() => {});
+    },
+  });
+  await f.checker.check(true);
+  await f.checker.check(true);
+  assert.deepEqual(
+    events.map(([status]) => status),
+    ["available", "available"],
+  );
+});
+test("a manual check during a background check gets its own answer", async () => {
+  let finish;
+  const f = fixture({
+    fetchImpl: async () =>
+      f.calls.push(1) === 1
+        ? new Promise((resolve) => (finish = resolve))
+        : new Response(JSON.stringify(release())),
+  });
+  const background = f.checker.check();
+  await new Promise((r) => setImmediate(r));
+  const manual = f.checker.check(true);
+  finish(new Response(JSON.stringify(release("0.11.0"))));
+  await Promise.all([background, manual]);
+  assert.equal(f.calls.length, 2);
+  assert.deepEqual(f.events.map(([status]) => status), ["available"]);
+});

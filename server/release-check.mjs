@@ -48,12 +48,27 @@ export function createReleaseChecker({
   let pending,
     stopped = false,
     controller;
+  // A prompt waits for the user, sometimes forever once it moves to the
+  // notification list, so it is reported after the check has finished.
+  function report(...args) {
+    try {
+      Promise.resolve(notify(...args)).catch((e) =>
+        log("Release notice: " + e.message),
+      );
+    } catch (e) {
+      log("Release notice: " + e.message);
+    }
+  }
   async function check(manual = false) {
+    // Background checks share one in flight; a manual check runs its own after it.
+    while (pending) {
+      await pending;
+      if (!manual) return;
+    }
     if (stopped) return;
-    if (pending) return pending;
     pending = (async () => {
       try {
-        if (await offline()) return manual ? notify("offline") : undefined;
+        if (await offline()) return manual ? ["offline"] : undefined;
         if (
           !manual &&
           (!enabled() ||
@@ -61,7 +76,7 @@ export function createReleaseChecker({
         )
           return;
         if (!["darwin","linux","win32"].includes(platform) || !["arm64","x64"].includes(arch))
-          return manual ? notify("unsupported") : undefined;
+          return manual ? ["unsupported"] : undefined;
         // Persist attempts too, so network failures do not cause a request on every restart.
         await state.update("releaseCheckAt", now());
         controller = new AbortController();
@@ -102,21 +117,23 @@ export function createReleaseChecker({
         }
         if (stopped || (await offline())) return;
         if (compareVersions(value.version, currentVersion) <= 0)
-          return manual ? notify("current") : undefined;
+          return manual ? ["current"] : undefined;
         if (!manual && state.get("releaseNotified") === value.version) return;
         await state.update("releaseNotified", value.version);
-        return notify("available", value);
+        return ["available", value];
       } catch (e) {
         if (stopped) return;
         log("Release check: " + e.message);
-        if (manual) return notify("unavailable");
+        if (manual) return ["unavailable"];
       }
     })();
+    let result;
     try {
-      return await pending;
+      result = await pending;
     } finally {
       pending = undefined;
     }
+    if (result && !stopped) report(...result);
   }
   return {
     check,
