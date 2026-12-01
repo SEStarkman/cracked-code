@@ -32,9 +32,7 @@ import {
   Check,
   Copy,
   ArrowUpRight,
-  Download,
   HardDrive,
-  Cpu,
   Globe,
   WifiOff,
   RefreshCw,
@@ -257,430 +255,6 @@ function ModelName({ model }: { model?: Model }) {
     <span className="model-name">{model ? model.name : "Select model"}</span>
   );
 }
-function ModelLibrary({
-  models,
-  hardware,
-  active,
-  loading,
-  offline,
-  needsSelection,
-  setup,
-  onClose,
-  onLoad,
-  onRefresh,
-}: {
-  models: Model[];
-  hardware: any;
-  active?: string;
-  loading: string;
-  offline: boolean;
-  needsSelection: boolean;
-  setup?: { status: string; received?: number; size?: number };
-  onClose: () => void;
-  onLoad: (m: Model) => void;
-  onRefresh: () => void;
-}) {
-  const [filter, setFilter] = useState("");
-  const [checking, setChecking] = useState("");
-  const [tab, setTab] = useState(
-    needsSelection || !models.length ? "recommended" : "downloaded",
-  );
-  const [catalog, setCatalog] = useState<any>(null);
-  useEffect(() => {
-    api("/models/catalog")
-      .then(setCatalog)
-      .catch((e) => setError(e.message));
-  }, []);
-  const [repo, setRepo] = useState("");
-  const [repository, setRepository] = useState<any>(null);
-  const [error, setError] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [downloads, setDownloads] = useState<any[]>([]);
-  useEffect(() => {
-    const timer = setInterval(async () => {
-      try {
-        const d = await api("/models");
-        setDownloads(d.downloads);
-        setChecking(d.checkingModel || "");
-        setCatalog(await api("/models/catalog"));
-        if (d.downloads.some((v: any) => v.status === "complete")) onRefresh();
-      } catch {}
-    }, 2500);
-    return () => clearInterval(timer);
-  }, []);
-  async function searchRepo(e: React.FormEvent) {
-    e.preventDefault();
-    setBusy(true);
-    setError("");
-    try {
-      setRepository(await post("/models/repository", { repo: repo.trim() }));
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(false);
-    }
-  }
-  async function download(filename: string) {
-    setError("");
-    try {
-      await post("/models/download", { repo: repository.repo, filename });
-      const d = await api("/models");
-      setDownloads(d.downloads);
-    } catch (e) {
-      setError((e as Error).message);
-    }
-  }
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <section
-        className="model-modal"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Local models"
-      >
-        <header className="modal-header">
-          <div>
-            <HardDrive size={17} />
-            <h2>Models</h2>
-          </div>
-          <IconButton title="Close models" onClick={onClose}>
-            <X size={17} />
-          </IconButton>
-        </header>
-        <div className="hardware-row">
-          <Cpu size={15} />
-          <span>{hardware?.cpu || "This computer"}</span>
-          <span>{hardware?.memoryGB} GB RAM</span>
-        </div>
-        <div className="modal-tabs">
-          <button
-            className={tab === "recommended" ? "active" : ""}
-            onClick={() => setTab("recommended")}
-          >
-            Recommended
-          </button>
-          <button
-            className={tab === "downloaded" ? "active" : ""}
-            onClick={() => setTab("downloaded")}
-          >
-            Downloaded <span>{models.length}</span>
-          </button>
-          <button
-            className={tab === "download" ? "active" : ""}
-            onClick={() => setTab("download")}
-          >
-            Download
-          </button>
-          <IconButton title="Refresh models" onClick={onRefresh}>
-            <RefreshCw size={14} />
-          </IconButton>
-        </div>
-        {tab === "recommended" ? (
-          <div className="model-list recommended-models">
-            {catalog && (
-              <div className="setup-status">
-                <span>
-                  {catalog.assets.runtime
-                    ? "Runtime ready"
-                    : "Runtime missing — reinstall"}
-                </span>
-                <span>
-                  {catalog.assets.browser
-                    ? "Browser ready"
-                    : "Browser missing — reinstall"}
-                </span>
-                <span>{size(catalog.disk.availableBytes)} free</span>
-              </div>
-            )}
-            {catalog?.entries.map((m: any) => {
-              const d = downloads.find(
-                (d) => d.key === m.repo + "/" + m.filename,
-              );
-              const installed = models.find((v) => v.filename === m.filename);
-              const working =
-                d && ["downloading", "verifying"].includes(d.status);
-              return (
-                <div className="model-row" key={m.id}>
-                  <div className="model-details">
-                    <strong>{m.name}</strong>
-                    <div>
-                      <span>{m.role}</span>
-                      <span>{size(m.size)}</span>
-                      <span>{m.license}</span>
-                    </div>
-                    <small>
-                      {!m.compatible
-                        ? m.unavailable
-                        : !m.diskFits && !installed
-                          ? "Not enough disk space"
-                          : `≈ ${m.memoryGB} GB memory · estimated`}
-                    </small>
-                    {d && (
-                      <small>
-                        {d.status === "downloading"
-                          ? Math.round((d.received / d.size) * 100) + "%"
-                          : d.status}
-                      </small>
-                    )}
-                    {working && <progress value={d.received} max={d.size} />}
-                    {d?.error && (
-                      <small className="inline-error">{d.error}</small>
-                    )}
-                  </div>
-                  {installed ? (
-                    <button
-                      className="secondary small"
-                      disabled={!!loading || !installed.compatible}
-                      onClick={() => onLoad(installed)}
-                    >
-                      {loading === installed.id
-                        ? "Loading"
-                        : active === installed.id
-                          ? "Loaded"
-                          : "Load"}
-                    </button>
-                  ) : working ? (
-                    <button
-                      className="secondary small"
-                      onClick={async () => {
-                        await post("/models/cancel", { key: d.key });
-                      }}
-                    >
-                      Pause
-                    </button>
-                  ) : (
-                    <button
-                      className="secondary small"
-                      disabled={
-                        offline ||
-                        !m.compatible ||
-                        !m.diskFits ||
-                        !catalog.assets.runtime
-                      }
-                      onClick={async () => {
-                        try {
-                          setError("");
-                          await post("/models/install", { id: m.id });
-                          const v = await api("/models");
-                          setDownloads(v.downloads);
-                        } catch (e) {
-                          setError((e as Error).message);
-                        }
-                      }}
-                    >
-                      {d ? "Resume" : "Download"}
-                    </button>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        ) : tab === "downloaded" ? (
-          <>
-            <label className="search-field">
-              <Search size={15} />
-              <input
-                autoFocus
-                placeholder="Search models…"
-                value={filter}
-                onChange={(e) => setFilter(e.target.value)}
-              />
-            </label>
-            <div className="model-list">
-              {models
-                .filter((m) =>
-                  m.name.toLowerCase().includes(filter.toLowerCase()),
-                )
-                .map((m) => (
-                  <div
-                    className={
-                      "model-row " + (active === m.id ? "is-active" : "")
-                    }
-                    key={m.id}
-                  >
-                    <div className="model-symbol">
-                      <HardDrive size={17} />
-                    </div>
-                    <div className="model-details">
-                      <strong>{m.name}</strong>
-                      <div>
-                        <span>
-                          {m.format}
-                          {m.vision || m.projector ? " · Vision" : ""}
-                        </span>
-                        <span>{size(m.size)}</span>
-                        <span>{m.source}</span>
-                      </div>
-                      <small>
-                        {loading === m.id && setup?.status === "downloading"
-                          ? `Downloading MLX tools ${Math.min(100, Math.round(((setup.received || 0) / (setup.size || 1)) * 100))}%`
-                          : loading === m.id && setup?.status === "installing"
-                            ? "Installing MLX tools"
-                            : m.compatible
-                              ? `≈ ${m.memoryGB} GB memory · estimated`
-                              : m.unavailable || "Exceeds system memory"}
-                      </small>
-                    </div>
-                    {active === m.id && (
-                      <button
-                        className="secondary small"
-                        disabled={!!checking}
-                        title="Test read/write tool calls using virtual files; no project files are changed"
-                        onClick={async () => {
-                          setChecking(m.id);
-                          setError("");
-                          try {
-                            await post("/models/check", { id: m.id });
-                            onRefresh();
-                          } catch (e) {
-                            setError((e as Error).message);
-                          } finally {
-                            setChecking("");
-                          }
-                        }}
-                      >
-                        {checking === m.id ? "Checking…" : "Test tools"}
-                      </button>
-                    )}
-                    {checking === m.id && (
-                      <button
-                        className="secondary small"
-                        onClick={() => post("/models/check/stop")}
-                      >
-                        Cancel
-                      </button>
-                    )}
-                    {m.toolCheck && (
-                      <span
-                        className="model-check-result"
-                        title={m.toolCheck.detail}
-                      >
-                        {m.toolCheck.passed
-                          ? "Tool check passed"
-                          : "Tool check failed"}
-                      </span>
-                    )}
-                    <button
-                      className="secondary small"
-                      disabled={!m.compatible || !!loading || !!checking}
-                      onClick={() => onLoad(m)}
-                    >
-                      {loading === m.id ? (
-                        <LoaderCircle size={14} className="spin" />
-                      ) : active === m.id ? (
-                        <>
-                          <Check size={13} />
-                          Loaded
-                        </>
-                      ) : (
-                        "Load"
-                      )}
-                    </button>
-                  </div>
-                ))}
-              {!models.length && (
-                <div className="empty-list">No downloaded models</div>
-              )}
-            </div>
-          </>
-        ) : (
-          <div className="download-panel">
-            <form onSubmit={searchRepo} className="repository-form">
-              <input
-                autoFocus
-                placeholder="publisher/model-repository"
-                aria-label="Hugging Face repository"
-                value={repo}
-                onChange={(e) => setRepo(e.target.value)}
-              />
-              <button
-                className="secondary"
-                disabled={busy || offline || !repo.trim()}
-              >
-                {busy ? (
-                  <LoaderCircle size={14} className="spin" />
-                ) : (
-                  <Search size={14} />
-                )}
-                Find
-              </button>
-            </form>
-            {offline && (
-              <p className="inline-error">Downloads unavailable offline</p>
-            )}
-            {repository && (
-              <>
-                <div className="repository-name">{repository.repo}</div>
-                {repository.files.map((f: any) => {
-                  const d = downloads.find(
-                    (d) => d.key === repository.repo + "/" + f.filename,
-                  );
-                  return (
-                    <div className="download-file" key={f.filename}>
-                      <FileCode2 size={16} />
-                      <div>
-                        <span>{f.filename}</span>
-                        <small>
-                          {size(f.size)}
-                          {d
-                            ? " · " +
-                              (d.status === "downloading"
-                                ? Math.round((d.received / d.size) * 100) + "%"
-                                : d.status)
-                            : ""}
-                        </small>
-                        {d?.error && (
-                          <small className="inline-error">{d.error}</small>
-                        )}
-                        {d?.status === "downloading" && (
-                          <>
-                            <progress value={d.received} max={d.size} />
-                            <button
-                              className="secondary small"
-                              onClick={() =>
-                                post("/models/cancel", { key: d.key })
-                              }
-                            >
-                              Pause
-                            </button>
-                          </>
-                        )}
-                      </div>
-                      <IconButton
-                        title={"Download " + f.filename}
-                        disabled={[
-                          "downloading",
-                          "verifying",
-                          "complete",
-                        ].includes(d?.status)}
-                        onClick={() => download(f.filename)}
-                      >
-                        {d?.status === "complete" ? (
-                          <Check size={16} />
-                        ) : (
-                          <Download size={16} />
-                        )}
-                      </IconButton>
-                    </div>
-                  );
-                })}
-                {!repository.files.length && (
-                  <p className="empty-list">No GGUF files</p>
-                )}
-              </>
-            )}
-          </div>
-        )}
-        {error && <div className="inline-error modal-error">{error}</div>}
-      </section>
-    </div>
-  );
-}
 export default function App() {
   return window.crackedcodeSection === "library" ? (
     <ModelLibraryView />
@@ -696,6 +270,10 @@ function CodingWorkspace() {
     if (workbenchMode)
       window.crackedcodeWorkbench?.post({ command: "library-open" });
     else setLibrary(true);
+  }
+  function closeLibrary() {
+    setLibrary(false);
+    refreshModels();
   }
   const [boot, setBoot] = useState<any>(null),
     [sessions, setSessions] = useState<Chat[]>([]),
@@ -2376,18 +1954,23 @@ function CodingWorkspace() {
         </div>
       )}
       {library && (
-        <ModelLibrary
-          models={models}
-          needsSelection={!selectedModel}
-          hardware={boot?.hardware}
-          active={activeModel}
-          loading={loadingModel}
-          setup={modelSetup}
-          offline={boot?.offline}
-          onClose={() => setLibrary(false)}
-          onLoad={load}
-          onRefresh={refreshModels}
-        />
+        // The browser harness shows the same library the editor opens in its own tab.
+        <div
+          className="modal-backdrop"
+          onKeyDown={(e) => e.key === "Escape" && closeLibrary()}
+        >
+          <section
+            className="library-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Model library"
+          >
+            <IconButton title="Close model library" onClick={closeLibrary}>
+              <X size={16} />
+            </IconButton>
+            <ModelLibraryView />
+          </section>
+        </div>
       )}
       {folderDialog && (
         <div className="modal-backdrop">

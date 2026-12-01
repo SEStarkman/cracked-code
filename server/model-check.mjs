@@ -4,7 +4,6 @@ import { completion } from "./completion.mjs";
 import { modelStatus, getModel } from "./models.mjs";
 import { state, persist } from "./state.mjs";
 export let checkingModel = null;
-let controller = null;
 const definition = (name, properties) => ({
   type: "function",
   function: {
@@ -18,20 +17,13 @@ const definition = (name, properties) => ({
     },
   },
 });
-export function cancelModelCheck() {
-  controller?.abort();
-}
 export async function modelCheck(id) {
   if (checkingModel) throw Error("A model check is already running");
   const active = modelStatus().active;
   if (active?.id !== id) throw Error("Load this model before testing tools");
   if (modelStatus().loading) throw Error("Wait for model loading to finish");
   checkingModel = id;
-  controller = new AbortController();
-  const signal = AbortSignal.any([
-    controller.signal,
-    AbortSignal.timeout(60000),
-  ]);
+  const signal = AbortSignal.timeout(60000);
   const marker = String(crypto.randomInt(100000, 999999));
   const result = {
     passed: false,
@@ -110,12 +102,9 @@ export async function modelCheck(id) {
     result.detail =
       "Virtual read/write tool calls passed. This does not verify general answer accuracy.";
   } catch (e) {
-    result.detail = signal.aborted
-      ? "Tool check cancelled or timed out"
-      : e.message;
+    result.detail = signal.aborted ? "Tool check timed out" : e.message;
   } finally {
     checkingModel = null;
-    controller = null;
   }
   state.modelChecks ||= {};
   state.modelChecks[id] = result;
