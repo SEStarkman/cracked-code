@@ -25,7 +25,7 @@ Use `npm run desktop` to launch the active build. A failed build leaves the prev
 ## Publish a version
 
 1. Run `npm run release:version -- X.Y.Z` on a branch, using a higher stable version.
-2. Open a pull request. Check the native build and model qualification results before merging to `main`.
+2. Open a pull request. Merging needs the `source` and `secrets` checks. When a pull request changes build inputs (the source-build scripts, pinned assets, Node version or dependencies), it also builds on every native target; check those results before merging. A version bump alone skips that build, because step 3 runs it.
 3. On a version bump, GitHub Actions builds that exact main commit on the native desktop targets. After qualification, it creates a stable `vX.Y.Z` release pointing to the tested commit. Ordinary commits do not create releases. Users install from Git source.
 
 The desktop checks the public GitHub release feed once a day while online. **Install and restart** fetches the tag into a separate checkout, verifies its commit and version, rebuilds and tests it, then restarts. **crackedcode: Check for Updates** in the command palette runs a manual check.
