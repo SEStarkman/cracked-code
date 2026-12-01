@@ -2,7 +2,7 @@
   "name": "crackedcode-local",
   "displayName": "crackedcode",
   "publisher": "starklabs",
-  "version": "0.16.4",
+  "version": "0.16.5",
   "description": "Local coding agents and downloaded models for crackedcode",
   "license": "MIT",
   "engines": {
