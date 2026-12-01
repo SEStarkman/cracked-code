@@ -987,12 +987,7 @@ export default function MediaStudio() {
                   <button
                     onClick={() =>
                       action(() =>
-                        post(
-                          selectedJob.engine === "native"
-                            ? "/media/native/cancel"
-                            : "/media/cancel",
-                          { id: selectedJob.id },
-                        ),
+                        post("/media/native/cancel", { id: selectedJob.id }),
                       )
                     }
                   >

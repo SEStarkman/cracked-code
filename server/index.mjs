@@ -40,19 +40,8 @@ import {
   stopNativeMedia,
 } from "./native-media.mjs";
 import http from "node:http";
-import {
-  modelCheck,
-  checkedModels,
-  checkingModel,
-  cancelModelCheck,
-} from "./model-check.mjs";
-import {
-  mediaList,
-  mediaCancel,
-  mediaPreview,
-  mediaUpload,
-  mediaOpen,
-} from "./media.mjs";
+import { modelCheck, checkedModels, checkingModel } from "./model-check.mjs";
+import { mediaList, mediaPreview, mediaUpload, mediaOpen } from "./media.mjs";
 import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
@@ -70,12 +59,7 @@ import {
   loadModel,
   stopModel,
   modelStatus,
-  repoFiles,
-  downloadModel,
   downloads,
-  modelCatalog,
-  installCatalogModel,
-  cancelDownload,
   cancelDownloads,
 } from "./models.mjs";
 import {
@@ -186,11 +170,7 @@ export function createServer() {
         if (route === "/api/media/native/characters" && method === "POST")
           return json(res, 200, await nativeMediaCharacter(await body(req)));
         if (route === "/api/media/archive" && method === "GET")
-          return json(res, 200, await mediaList(false));
-        if (route === "/api/media/cancel" && method === "POST") {
-          json(res, 200, await mediaCancel((await body(req)).id));
-          return;
-        }
+          return json(res, 200, await mediaList());
         if (route === "/api/media/input" && method === "POST") {
           json(
             res,
@@ -276,31 +256,11 @@ export function createServer() {
           libraryPause((await body(req)).id);
           return json(res, 200, {});
         }
-        if (route === "/api/models/catalog" && method === "GET") {
-          json(res, 200, await modelCatalog());
-          return;
-        }
-        if (route === "/api/models/install" && method === "POST") {
-          const b = await body(req);
-          json(res, 200, await installCatalogModel(b.id));
-          return;
-        }
-        if (route === "/api/models/cancel" && method === "POST") {
-          const b = await body(req);
-          cancelDownload(b.key);
-          json(res, 200, {});
-          return;
-        }
         if (route === "/api/models/check" && method === "POST") {
           const b = await body(req);
           if (currentRun)
             throw Error("Stop the response before testing a model");
           json(res, 200, await modelCheck(b.id));
-          return;
-        }
-        if (route === "/api/models/check/stop" && method === "POST") {
-          cancelModelCheck();
-          json(res, 200, {});
           return;
         }
         if (route === "/api/models/load" && method === "POST") {
@@ -311,26 +271,6 @@ export function createServer() {
             );
           const m = await loadModel(b.id);
           json(res, 200, { id: m.id });
-          return;
-        }
-        if (route === "/api/models/unload" && method === "POST") {
-          if (currentRun || checkingModel)
-            throw new Error(
-              "Stop the response or model check before unloading",
-            );
-          libraryPauseAll();
-          await stopModel();
-          json(res, 200, {});
-          return;
-        }
-        if (route === "/api/models/repository" && method === "POST") {
-          const b = await body(req);
-          json(res, 200, await repoFiles(b.repo));
-          return;
-        }
-        if (route === "/api/models/download" && method === "POST") {
-          const b = await body(req);
-          json(res, 200, await downloadModel(b.repo, b.filename));
           return;
         }
         if (route === "/api/settings" && method === "POST") {

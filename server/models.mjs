@@ -1,4 +1,3 @@
-import { repositoryMetadata, repositoryAccess } from "./repository-files.mjs";
 import { validHubRepo } from "./hub-access.mjs";
 import { modelContextProfile } from "./model-context.mjs";
 import net from "node:net";
@@ -44,9 +43,6 @@ export async function modelCatalog() {
     disk,
     assets: await assetStatus(),
   };
-}
-export function cancelDownload(key) {
-  downloadControllers.get(key)?.abort();
 }
 export function cancelDownloads() {
   for (const c of downloadControllers.values()) c.abort();
@@ -417,32 +413,6 @@ export async function loadModel(id) {
   } finally {
     loading = null;
   }
-}
-export async function repoFiles(repo) {
-  if (state.offline)
-    throw new Error("Downloads are unavailable in offline mode");
-  const d = await repositoryMetadata(repo);
-  const access = await repositoryAccess(repo, d);
-  if (access) throw Error(access);
-  return {
-    repo,
-    revision: d.sha,
-    files: (d.siblings || [])
-      .filter((f) => f.rfilename.endsWith(".gguf") && f.lfs?.sha256)
-      .map((f) => ({
-        filename: f.rfilename,
-        size: f.lfs.size,
-        sha256: f.lfs.sha256,
-      })),
-  };
-}
-export async function downloadModel(repo, filename) {
-  const meta = await repoFiles(repo);
-  const f = meta.files.find((f) => f.filename === filename);
-  if (!f) throw new Error("GGUF file not found");
-  if (!/^[a-f0-9]{40}$/.test(meta.revision))
-    throw new Error("Invalid repository revision");
-  return beginDownload(repo, { ...f, revision: meta.revision });
 }
 async function beginDownload(repo, f) {
   if (state.offline)

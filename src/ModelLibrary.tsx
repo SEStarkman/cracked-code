@@ -5,7 +5,6 @@ import {
   Search,
   RefreshCw,
   Download,
-  HardDrive,
   X,
   ExternalLink,
   Pause,
