@@ -497,6 +497,7 @@ class AgentView {
     this.send("focus");
   }
 }
+let updating = false;
 async function offerSourceUpdate(release) {
   const helpers = path.join(context.extensionPath, "source-tools");
   const paths = await import(
@@ -517,6 +518,13 @@ async function offerSourceUpdate(release) {
     return;
   }
   if (choice !== action || !installed) return;
+  if (updating) {
+    void vscode.window.showInformationMessage(
+      "crackedcode is already updating.",
+    );
+    return;
+  }
+  updating = true;
 
   const helper = path.join(helpers, "source-update.mjs");
   let node;
@@ -580,7 +588,7 @@ async function offerSourceUpdate(release) {
       ].includes(item.status),
     );
     if (agent.currentRun || busy) {
-      await vscode.window.showInformationMessage(
+      void vscode.window.showInformationMessage(
         "Update installed. Restart crackedcode after your active work finishes.",
       );
       return;
@@ -599,7 +607,9 @@ async function offerSourceUpdate(release) {
     await vscode.commands.executeCommand("workbench.action.quit");
   } catch (error) {
     output.appendLine(error.message);
-    await vscode.window.showErrorMessage(error.message);
+    void vscode.window.showErrorMessage(error.message);
+  } finally {
+    updating = false;
   }
 }
 async function activate(ctx) {
@@ -728,7 +738,7 @@ async function activate(ctx) {
             "This system has no supported desktop source target.",
           unavailable: "Could not check for updates. Try again later.",
         };
-        await vscode.window.showInformationMessage(messages[status]);
+        void vscode.window.showInformationMessage(messages[status]);
       }
     },
   });
