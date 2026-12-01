@@ -44,16 +44,7 @@ import {
   cancelModelCheck,
 } from "./model-check.mjs";
 import {
-  mediaCatalog,
-  installMediaModel,
-  pauseMediaModel,
-  pauseAllMediaModels,
-} from "./media-models.mjs";
-import {
-  mediaStatus,
-  mediaSettings,
   mediaList,
-  mediaGenerate,
   mediaCancel,
   mediaPreview,
   mediaUpload,
@@ -186,34 +177,6 @@ export function createServer() {
           return json(res, 200, await nativeMediaCharacter(await body(req)));
         if (route === "/api/media/archive" && method === "GET")
           return json(res, 200, await mediaList(false));
-        if (route === "/api/media/catalog" && method === "GET") {
-          json(res, 200, await mediaCatalog());
-          return;
-        }
-        if (route === "/api/media/download" && method === "POST") {
-          json(res, 200, await installMediaModel((await body(req)).id));
-          return;
-        }
-        if (route === "/api/media/download/pause" && method === "POST") {
-          json(res, 200, pauseMediaModel((await body(req)).id));
-          return;
-        }
-        if (route === "/api/media/status" && method === "GET") {
-          json(res, 200, await mediaStatus(u.searchParams.has("refresh")));
-          return;
-        }
-        if (route === "/api/media/settings" && method === "POST") {
-          json(res, 200, await mediaSettings((await body(req)).endpoint));
-          return;
-        }
-        if (route === "/api/media/jobs" && method === "GET") {
-          json(res, 200, await mediaList());
-          return;
-        }
-        if (route === "/api/media/jobs" && method === "POST") {
-          json(res, 200, await mediaGenerate(await body(req)));
-          return;
-        }
         if (route === "/api/media/cancel" && method === "POST") {
           json(res, 200, await mediaCancel((await body(req)).id));
           return;
@@ -360,7 +323,6 @@ export function createServer() {
             if (b.offline) {
               cancelDownloads();
               libraryPauseAll();
-              pauseAllMediaModels();
               characterTrainingPauseSetup();
               for (const id of ["klein", "wan"]) nativeMediaPause(id);
             }

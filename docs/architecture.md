@@ -6,9 +6,7 @@
 | `src/` | React agent, model library and media views; standalone development harness |
 | `server/` | Loopback API, model supervisors, agent tools, persistence and media orchestration |
 | `server/vendor/ltx/` | Pinned upstream video source, original license and checksum provenance |
-| `scripts/` | Native builds, the one-line installers, asset verification, qualification and packaging |
-| `ci/` | Release version and configuration read by the build |
-| `updates/` | Update protocol and the prepared (disabled) update service |
+| `scripts/` | Native source builds and updates, the one-line installers and asset verification |
 | `tests/` | Fast behavior, safety and release-contract checks |
 
 The shipped editor uses native Code - OSS features. React webviews add the local agent, model library and media controls; they do not replace the editor or terminal.

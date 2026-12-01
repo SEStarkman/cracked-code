@@ -24,11 +24,11 @@ The one-line installers are `scripts/install.sh` and `scripts/install.ps1`; the 
 - Keep changes focused and preserve upstream licenses/provenance.
 - Add or update a test for a concrete uncovered failure. Keep permission, persistence, compatibility and release checks; avoid assertions that merely repeat implementation details.
 - Use the existing Node test runner. Fast tests use isolated fixtures and mocks where appropriate; they do not certify real model quality or a fresh native installation.
-- Verify affected native behavior on macOS. Use immutable app copies and isolated profiles; never run acceptance against a personal profile.
+- Verify affected native behavior on macOS. Use isolated profiles; never run acceptance against a personal profile.
 - Run `npm run check`, `npm test`, `npm run build` and `git diff --check` before a PR.
 - Explain behavior, validation and remaining limitations in the PR. Never claim successful inference, identity preservation or release qualification from mocked tests.
 
-Native acceptance commands take explicit app/model/cache inputs. See [releases](docs/releases.md). Missing fixture arguments must fail before starting an app; tests must not silently fall back to someone’s model directory.
+Native acceptance takes explicit model/cache inputs. Missing inputs must fail before starting the app; tests must not silently fall back to someone’s model directory.
 
 ## Security and licensing
 
