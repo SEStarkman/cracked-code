@@ -112,6 +112,7 @@ test("pinned Code - OSS source ships crackedcode branding", async (t) => {
     const files = [
       "product.json",
       "build/gulpfile.vscode.ts",
+      "build/npm/dirs.ts",
       ...Object.keys(brandPatches),
     ];
     for (const file of files) {
@@ -134,6 +135,10 @@ test("pinned Code - OSS source ships crackedcode branding", async (t) => {
     ])
       assert.equal(product[key], "crackedcode", key);
     assert.equal(product.win32ShellNameShort, "&crackedcode");
+    const dirs = await fs.readFile(path.join(dir, "build/npm/dirs.ts"), "utf8");
+    assert.ok(!dirs.includes("'extensions/copilot'"));
+    assert.ok(!dirs.includes("'test/smoke'"));
+    assert.ok(dirs.includes("'extensions/git'"));
     assert.equal(
       product.onboardingKeymaps.find((k) => k.id === "vscode").label,
       "crackedcode",
