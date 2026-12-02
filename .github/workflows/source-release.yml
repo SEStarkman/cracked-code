@@ -58,18 +58,12 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'push' && needs.version.outputs.release == 'true') ||
       (github.event_name == 'pull_request' && needs.version.outputs.build == 'true')
+    # Pull requests build on the two fastest platforms. Every platform still
+    # builds on main before a release is published, and on manual runs.
     strategy:
       fail-fast: false
       matrix:
-        os:
-          [
-            macos-15-intel,
-            macos-15,
-            windows-2025,
-            windows-11-arm,
-            ubuntu-24.04,
-            ubuntu-24.04-arm,
-          ]
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04","macos-15"]' || '["macos-15-intel","macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     # In-app updates build under paths with spaces (macOS "Application Support"),

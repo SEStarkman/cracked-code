@@ -371,6 +371,36 @@ export async function configureEditor(src) {
     patched = patched.replace(task, "");
   }
   await fs.writeFile(tasks, patched);
+  // npm ci installs every directory in build/npm/dirs.ts. Copilot, the test
+  // extensions, the test suites and VS Code's own repo tooling never ship (the
+  // build excludes them), but installing them was over half of the build time.
+  const dirsFile = path.join(src, "build/npm/dirs.ts");
+  let dirs = await fs.readFile(dirsFile, "utf8");
+  for (const dir of [
+    "extensions/copilot",
+    "extensions/vscode-api-tests",
+    "extensions/vscode-colorize-tests",
+    "extensions/vscode-colorize-perf-tests",
+    "extensions/vscode-test-resolver",
+    "test/automation",
+    "test/integration/browser",
+    "test/monaco",
+    "test/smoke",
+    "test/scenario",
+    "test/mcp",
+    ".vscode/extensions/vscode-selfhost-import-aid",
+    ".vscode/extensions/vscode-selfhost-test-provider",
+    ".vscode/extensions/vscode-extras",
+    ".vscode/extensions/vscode-pr-pinger",
+  ]) {
+    const line = `\n\t'${dir}',`;
+    if (dirs.split(line).length !== 2)
+      throw Error(
+        "Review the skipped install directories against the Code - OSS source pin.",
+      );
+    dirs = dirs.replace(line, "");
+  }
+  await fs.writeFile(dirsFile, dirs);
   await fs.copyFile(
     "workbench/icon.icns",
     path.join(src, "resources/darwin/code.icns"),
