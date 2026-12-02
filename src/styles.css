@@ -2899,7 +2899,12 @@ html[data-desktop] .window-controls {
   color: var(--vscode-errorForeground, #e7a08e);
 }
 .library-compatibility.unsupported,
+.library-compatibility.incomplete,
 .library-compatibility.unknown {
+  color: var(--vscode-editorWarning-foreground, #d1b881);
+}
+.library-untrusted {
+  display: block;
   color: var(--vscode-editorWarning-foreground, #d1b881);
 }
 .library-variant {

@@ -1,7 +1,12 @@
 import fs from "node:fs/promises";
 import { assessHardware, supportsCodingRuntime } from "./hardware.mjs";
 import { mlxArchitectureSupport } from "./mlx-models.mjs";
-import { ggufFiles, mlxFiles } from "./model-files.mjs";
+import {
+  draftArchitectures,
+  ggufFiles,
+  ggufWeight,
+  mlxFiles,
+} from "./model-files.mjs";
 const engine = JSON.parse(
   await fs.readFile(
     new URL("./gguf-architectures.json", import.meta.url),
@@ -35,6 +40,7 @@ export function discoveryCompatibility(
     };
   const files = meta.siblings || [];
   let candidates = [],
+    incomplete = false,
     architecture;
   try {
     if (format === "MLX") {
@@ -68,6 +74,14 @@ export function discoveryCompatibility(
     } else {
       architecture = meta.gguf?.architecture;
       if (!architecture) return unknown("Architecture metadata is unavailable");
+      if (draftArchitectures.has(architecture))
+        return {
+          status: "unsupported",
+          label: "Draft model only",
+          architecture,
+          reason: "This repository only has a speculative-decoding helper",
+          estimated: true,
+        };
       if (!ggufArchitectures.has(architecture))
         return {
           status: "unsupported",
@@ -85,26 +99,39 @@ export function discoveryCompatibility(
       if (!Number.isFinite(projectorBytes))
         return unknown("Vision projector size is unavailable");
       for (const file of files) {
-        if (
-          !/\.gguf$/i.test(file.rfilename) ||
-          /mmproj|lora|imatrix/i.test(file.rfilename) ||
-          /-\d{5}-of-/.test(file.rfilename.replace("-00001-of-", "-first-of-"))
-        )
-          continue;
+        if (!ggufWeight(file.rfilename)) continue;
         try {
           const group = ggufFiles(files, file.rfilename);
           candidates.push({
             filename: file.rfilename,
             size: group.reduce((s, f) => s + f.size, 0) + projectorBytes,
           });
-        } catch {}
+        } catch {
+          // A shard set missing files is still uploading or broken.
+          const total = Number(
+            file.rfilename.match(/-of-(\d{5})\.gguf$/i)?.[1],
+          );
+          incomplete ||=
+            total > 0 &&
+            files.filter((f) =>
+              f.rfilename.startsWith(file.rfilename.split(/-\d{5}-of-/)[0]),
+            ).length < total;
+        }
       }
     }
   } catch (e) {
     return unknown(e.message);
   }
   if (!candidates.length)
-    return unknown("Complete model file sizes and hashes are unavailable");
+    return incomplete
+      ? {
+          status: "incomplete",
+          label: "Upload incomplete",
+          architecture,
+          reason: "Some model files are missing or still uploading",
+          estimated: true,
+        }
+      : unknown("Complete model file sizes and hashes are unavailable");
   const choices = candidates.map((c) => ({
     ...c,
     ...assessHardware(hardware, c.size, format),
@@ -130,7 +157,7 @@ export function discoveryCompatibility(
           ? "Not enough disk space"
           : status === "unsupported"
             ? "Runtime unavailable"
-            : "Does not fit",
+            : "Not enough memory",
     reason:
       status === "disk"
         ? "Free disk space before downloading"

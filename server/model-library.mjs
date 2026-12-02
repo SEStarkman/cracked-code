@@ -11,8 +11,11 @@ import {
 } from "./hub-access.mjs";
 import { ggufArchitecture } from "./hub-file-header.mjs";
 import { discoveryCompatibility } from "./model-compatibility.mjs";
+import { hubModels, trustedPublisher } from "./trusted-publishers.mjs";
 import {
+  draftWeight,
   ggufFiles,
+  ggufWeight,
   mlxFiles,
   safeModelFile as safeFile,
 } from "./model-files.mjs";
@@ -42,7 +45,8 @@ async function discoveryMetadata(entry) {
         "@" +
         entry.revision +
         ":" +
-        entry.format,
+        entry.format +
+        ":2",
     ),
     file = path.join(root, "metadata", key + ".json");
   const stored = hubConnected() ? null : await read(file, null);
@@ -67,11 +71,7 @@ async function discoveryMetadata(entry) {
       siblings: (full.siblings || []).filter((f) => safeFile(f.rfilename)),
     };
     if (entry.format === "GGUF" && !meta.gguf?.architecture && !meta.gated) {
-      const primary = meta.siblings.find(
-        (f) =>
-          /\.gguf$/i.test(f.rfilename) &&
-          !/lora|mmproj|imatrix/i.test(f.rfilename),
-      );
+      const primary = meta.siblings.find((f) => ggufWeight(f.rfilename));
       if (primary)
         meta.gguf = {
           architecture: await ggufArchitecture(
@@ -122,10 +122,11 @@ export async function librarySearch({
   fresh = false,
   fit = "all",
   limit = 24,
+  source = "trusted",
 } = {}) {
   if (task !== "coding" && task !== "all") {
     const { mediaLibrarySearch } = await import("./media-model-library.mjs");
-    return mediaLibrarySearch({ query, task, sort, fresh, fit, limit });
+    return mediaLibrarySearch({ query, task, sort, fresh, fit, limit, source });
   }
   if (
     typeof query !== "string" ||
@@ -133,6 +134,7 @@ export async function librarySearch({
     !["all", "GGUF", "MLX"].includes(format) ||
     !["latest", "updated", "popular"].includes(sort) ||
     !["all", "fits"].includes(fit) ||
+    !["trusted", "all"].includes(source) ||
     !Number.isInteger(limit) ||
     limit < 1 ||
     limit > 120
@@ -144,6 +146,7 @@ export async function librarySearch({
       sort,
       limit,
       task,
+      source,
       session: hubConnected() ? hubSession() : 0,
     }),
     file = path.join(root, "search", hash(key) + ".json");
@@ -176,16 +179,17 @@ export async function librarySearch({
           full: "true",
         });
         if (query.trim()) params.set("search", query.trim());
-        const list = await (
-          await hub("https://huggingface.co/api/models?" + params)
-        ).json();
-        if (!Array.isArray(list)) throw Error("Invalid model results");
+        const { models, hasMore } = await hubModels(params, {
+          kind: "coding",
+          trusted: source === "trusted",
+        });
         return {
-          hasMore: list.length === limit,
-          entries: list
+          hasMore,
+          entries: models
             .filter(
               (m) =>
                 validRepo(m.id) &&
+                !draftWeight(m.id) &&
                 (task === "all" ||
                   !m.pipeline_tag ||
                   [
@@ -196,6 +200,7 @@ export async function librarySearch({
             )
             .map((m) => ({
               repo: m.id,
+              trusted: trustedPublisher(m),
               format,
               createdAt: m.createdAt,
               updatedAt: m.lastModified,
@@ -298,12 +303,7 @@ export async function libraryRepository(repo) {
     access,
     license: meta.cardData?.license || "",
     variants: files
-      .filter(
-        (f) =>
-          /\.gguf$/i.test(f.rfilename) &&
-          !/mmproj|lora|imatrix/i.test(f.rfilename) &&
-          !/-\d{5}-of-/.test(f.rfilename.replace("-00001-of-", "-first-of-")),
-      )
+      .filter((f) => ggufWeight(f.rfilename))
       .map((f) => ({ filename: f.rfilename, size: f.lfs?.size || f.size })),
     projectors: files
       .filter((f) => /mmproj.*\.gguf$/i.test(f.rfilename))

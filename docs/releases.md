@@ -31,3 +31,9 @@ Use `npm run desktop` to launch the active build. A failed build leaves the prev
 The desktop checks the public GitHub release feed once a day while online. **Install and restart** fetches the tag into a separate checkout, verifies its commit and version, rebuilds and tests it, then restarts. **crackedcode: Check for Updates** in the command palette runs a manual check.
 
 GGUF coding uses a native CPU runtime on Intel Macs, Windows and Linux. Apple silicon also supports Metal and MLX. Native image/video generation requires Apple silicon and its supported macOS version. Shell execution by the agent requires the macOS sandbox. On other desktop targets use the editor terminal to run commands yourself.
+
+## Model runtime updates
+
+`.github/workflows/runtime-update.yml` runs daily. When a newer llama.cpp build adds model architectures (or on Mondays, for any newer build), it runs `scripts/update-runtimes.mjs`, bumps the patch version and opens or updates the `runtime-update` pull request; merging it publishes the release. The script pins every runtime download to the SHA-256 GitHub publishes and regenerates `server/gguf-architectures.json`. Run `node scripts/update-runtimes.mjs --mlx` after changing the MLX lock in `server/mlx-runtime.json` to regenerate `server/mlx-architectures.json`.
+
+The workflow needs the repository setting that allows GitHub Actions to create pull requests.
