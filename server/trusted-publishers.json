@@ -1,0 +1,54 @@
+{
+  "coding": {
+    "labs": [
+      "Amazon-FMR",
+      "amazon",
+      "Qwen",
+      "meta-llama",
+      "google",
+      "mistralai",
+      "microsoft",
+      "nvidia",
+      "deepseek-ai",
+      "openai",
+      "ibm-granite",
+      "allenai",
+      "CohereLabs",
+      "moonshotai",
+      "zai-org",
+      "MiniMaxAI",
+      "baidu",
+      "tencent",
+      "LiquidAI",
+      "HuggingFaceTB",
+      "inclusionAI",
+      "XiaomiMiMo",
+      "ByteDance-Seed",
+      "stepfun-ai",
+      "ServiceNow-AI"
+    ],
+    "converters": [
+      "unsloth",
+      "bartowski",
+      "lmstudio-community",
+      "mlx-community",
+      "ggml-org"
+    ]
+  },
+  "media": {
+    "labs": [
+      "black-forest-labs",
+      "stabilityai",
+      "Lightricks",
+      "Wan-AI",
+      "Tongyi-MAI",
+      "Qwen",
+      "tencent",
+      "HiDream-ai",
+      "ByteDance",
+      "nvidia",
+      "zai-org"
+    ],
+    "converters": ["Comfy-Org", "city96", "QuantStack", "leejet", "unsloth"]
+  }
+}

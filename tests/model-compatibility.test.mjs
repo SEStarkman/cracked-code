@@ -76,7 +76,7 @@ test("hardware flags cover RAM, disk, incomplete shards and unsupported executio
   meta.siblings = [weight("m-00001-of-00002.gguf", 2)];
   assert.equal(
     discoveryCompatibility(meta, { format: "GGUF", hardware }).status,
-    "unknown",
+    "incomplete",
   );
 });
 test("MLX sums all shards, checks real architecture/quantization and keeps unknowns out of fit results", () => {
@@ -109,5 +109,30 @@ test("MLX sums all shards, checks real architecture/quantization and keeps unkno
       { format: "MLX", config, hardware },
     ).status,
     "access",
+  );
+});
+test("speculative draft helpers and partial uploads never stand in for the model", () => {
+  const big = {
+    gguf: { architecture: "qwen3" },
+    siblings: [
+      weight("Model-DSpark-BF16.gguf", 6),
+      weight("Model-Q4-00001-of-00003.gguf", 40),
+      weight("Model-Q4-00002-of-00003.gguf", 40),
+    ],
+  };
+  const partial = discoveryCompatibility(big, { format: "GGUF", hardware });
+  assert.equal(partial.status, "incomplete");
+  assert.equal(partial.label, "Upload incomplete");
+  big.siblings.push(weight("Model-Q4-00003-of-00003.gguf", 40));
+  const whole = discoveryCompatibility(big, { format: "GGUF", hardware });
+  assert.equal(whole.status, "too-large");
+  assert.equal(whole.label, "Not enough memory");
+  assert.equal(whole.filename, "Model-Q4-00001-of-00003.gguf");
+  assert.equal(
+    discoveryCompatibility(
+      { gguf: { architecture: "dflash" }, siblings: [weight("m.gguf", 1)] },
+      { format: "GGUF", hardware },
+    ).label,
+    "Draft model only",
   );
 });

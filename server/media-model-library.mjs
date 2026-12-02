@@ -13,6 +13,7 @@ import { state } from "./state.mjs";
 import { hardwareInfo, diskInfo } from "./hardware.mjs";
 import { modelStatus, getModel } from "./models.mjs";
 import { hub, small } from "./hub.mjs";
+import { hubModels, trustedPublisher } from "./trusted-publishers.mjs";
 import {
   mediaRepo,
   catalogMediaVariant,
@@ -278,6 +279,7 @@ export async function mediaLibrarySearch({
   fit = "all",
   limit = 24,
   fresh = false,
+  source = "trusted",
 }) {
   if (
     !["image", "video"].includes(task) ||
@@ -285,6 +287,7 @@ export async function mediaLibrarySearch({
     query.length > 120 ||
     !["latest", "popular", "updated"].includes(sort) ||
     !["all", "fits"].includes(fit) ||
+    !["trusted", "all"].includes(source) ||
     !Number.isInteger(limit) ||
     limit < 1 ||
     limit > 120
@@ -297,6 +300,7 @@ export async function mediaLibrarySearch({
         sort,
         limit,
         kindPolicy: 3,
+        source,
         session: hubSession(),
       }),
     ),
@@ -312,6 +316,7 @@ export async function mediaLibrarySearch({
       task === "image"
         ? ["text-to-image", "image-to-image"]
         : ["text-to-video", "image-to-video", "AudioVideo"];
+    let more = false;
     const responses = await Promise.allSettled(
       tags.map(async (tag) => {
         const params = new URLSearchParams({
@@ -327,11 +332,12 @@ export async function mediaLibrarySearch({
           full: "true",
         });
         if (query.trim()) params.set("search", query.trim());
-        const list = await (
-          await hub("https://huggingface.co/api/models?" + params)
-        ).json();
-        if (!Array.isArray(list)) throw Error("Invalid media results");
-        return list;
+        const { models, hasMore } = await hubModels(params, {
+          kind: "media",
+          trusted: source === "trusted",
+        });
+        more ||= hasMore;
+        return models;
       }),
     );
     if (query.includes("/") && mediaRepo(query.trim()))
@@ -355,6 +361,7 @@ export async function mediaLibrarySearch({
           if (mediaRepo(m.id))
             unique.set(m.id, {
               repo: m.id,
+              trusted: trustedPublisher(m, "media"),
               revision: m.sha,
               createdAt: m.createdAt,
               updatedAt: m.lastModified,
@@ -376,11 +383,7 @@ export async function mediaLibrarySearch({
       candidates,
       errors,
       fetchedAt: Date.now(),
-      hasMore:
-        limit < 120 &&
-        responses.some(
-          (r) => r.status === "fulfilled" && r.value.length === limit,
-        ),
+      hasMore: limit < 120 && more,
     };
     if (!hubConnected()) await write(file, record);
   }

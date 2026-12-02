@@ -96,6 +96,7 @@ export default function ModelLibrary() {
     [fetched, setFetched] = useState(0),
     [cached, setCached] = useState(false),
     [fit, setFit] = useState("all"),
+    [source, setSource] = useState("trusted"),
     [limit, setLimit] = useState(24),
     [coverage, setCoverage] = useState<any>(null);
   const [repo, setRepo] = useState<any>(null),
@@ -190,6 +191,7 @@ export default function ModelLibrary() {
               sort,
               fresh: refreshVersion ? "1" : "0",
               fit: task === "all" ? "all" : fit,
+              source,
               limit: String(limit),
             }),
         );
@@ -231,11 +233,12 @@ export default function ModelLibrary() {
     format,
     sort,
     fit,
+    source,
     limit,
     refreshVersion,
     account.session,
   ]);
-  useEffect(() => setLimit(24), [query, task, format, sort, fit]);
+  useEffect(() => setLimit(24), [query, task, format, sort, fit, source]);
   useEffect(() => {
     planId.current++;
     setRepo(null);
@@ -785,6 +788,14 @@ export default function ModelLibrary() {
               <option value="popular">Most downloaded</option>
               <option value="updated">Recently updated</option>
             </LibrarySelect>
+            <LibrarySelect
+              aria-label="Publishers"
+              value={source}
+              onChange={(e) => setSource(e.target.value)}
+            >
+              <option value="trusted">Trusted publishers</option>
+              <option value="all">All of Hugging Face</option>
+            </LibrarySelect>
             {task !== "all" && (
               <LibrarySelect
                 aria-label="Hardware filter"
@@ -1211,6 +1222,14 @@ export default function ModelLibrary() {
                     ? ` · ≈ ${m.compatibility.memoryGB} GB RAM`
                     : ""}
                 </div>
+                {m.trusted === false && (
+                  <small
+                    className="library-untrusted"
+                    title="Not from a trusted publisher. Uploads can be mislabeled or modified copies."
+                  >
+                    Unverified publisher
+                  </small>
+                )}
                 {m.compatibility?.filename &&
                   m.compatibility.filename !== "MLX" && (
                     <small

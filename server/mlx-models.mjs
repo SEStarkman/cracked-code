@@ -1,33 +1,15 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { assessHardware, hardwareInfo } from "./hardware.mjs";
-// Architecture support of the checksum-pinned MLX-LM runtime, not filename guesses.
-const supported = new Set([
-  "llama",
-  "mistral",
-  "mixtral",
-  "qwen2",
-  "qwen2_moe",
-  "qwen3",
-  "qwen3_moe",
-  "qwen3_next",
-  "qwen3_5",
-  "qwen3_5_moe",
-  "qwen4_exp",
-  "qwen2_vl",
-  "qwen3_vl",
-  "qwen3_vl_moe",
-  "gemma",
-  "gemma2",
-  "gemma3",
-  "phi3",
-  "phi",
-  "deepseek_v2",
-  "deepseek_v3",
-  "gpt_oss",
-  "granite",
-  "starcoder2",
-]);
+// Architecture support of the checksum-pinned MLX-LM runtime, generated from
+// its wheel by scripts/update-runtimes.mjs --mlx. Vision models load through
+// mlx-vlm and are listed by hand after being qualified.
+const runtime = JSON.parse(
+  await fs.readFile(
+    new URL("./mlx-architectures.json", import.meta.url),
+    "utf8",
+  ),
+);
 const vision = new Set([
   "qwen2_vl",
   "qwen3_vl",
@@ -36,6 +18,7 @@ const vision = new Set([
   "qwen3_5_moe",
   "qwen4_exp",
 ]);
+const supported = new Set([...runtime.architectures, ...vision]);
 export function mlxArchitectureSupport(config) {
   const architecture = config.model_type;
   return {

@@ -218,6 +218,7 @@ export function createServer() {
               fresh: u.searchParams.get("fresh") === "1",
               fit: u.searchParams.get("fit") || "all",
               limit: Number(u.searchParams.get("limit") || 24),
+              source: u.searchParams.get("source") || "trusted",
             }),
           );
         if (method === "POST" && route === "/api/model-library/files")

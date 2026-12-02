@@ -1,0 +1,64 @@
+name: Runtime update
+# Keeps the pinned llama.cpp runtime current so new model architectures work
+# as soon as upstream supports them. Daily it moves only when a newer build
+# adds architectures; on Mondays it moves to the newest build regardless.
+# The pull request bumps the patch version, so merging it publishes a release.
+on:
+  schedule:
+    - cron: "17 9 * * *"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: runtime-update
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+      actions: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .node-version
+      - id: update
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          flag=--new-architectures
+          if [ "$(date -u +%u)" = 1 ] || [ "${{ github.event_name }}" = workflow_dispatch ]; then flag=; fi
+          node scripts/update-runtimes.mjs $flag 2> summary.txt | tee -a "$GITHUB_OUTPUT"
+          cat summary.txt
+          echo "summary=$(cat summary.txt)" >> "$GITHUB_OUTPUT"
+      - if: steps.update.outputs.updated != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.update.outputs.updated }}
+          SUMMARY: ${{ steps.update.outputs.summary }}
+        run: |
+          set -euo pipefail
+          next=$(node -e 'const [a,b,c]=require("./package.json").version.split(".").map(Number);console.log([a,b,c+1].join("."))')
+          node scripts/version-release.mjs "$next"
+          rm summary.txt
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -C runtime-update
+          git commit -qam "Update llama.cpp runtime to $TAG" -m "$SUMMARY"
+          git push --force origin runtime-update
+          if [ -z "$(gh pr list --head runtime-update --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head runtime-update --base main \
+              --title "Update llama.cpp runtime to $TAG ($next)" \
+              --body "$SUMMARY. Merging publishes $next."
+          else
+            gh pr edit runtime-update --title "Update llama.cpp runtime to $TAG ($next)" --body "$SUMMARY. Merging publishes $next."
+          fi
+          # Pull requests opened with the workflow token don't trigger other
+          # workflows, so start the required checks and native builds here.
+          gh workflow run checks.yml --ref runtime-update
+          gh workflow run source-release.yml --ref runtime-update

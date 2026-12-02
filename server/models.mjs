@@ -3,6 +3,7 @@ import { modelContextProfile } from "./model-context.mjs";
 import net from "node:net";
 import { fileURLToPath } from "node:url";
 import { inspectMLX } from "./mlx-models.mjs";
+import { draftWeight } from "./model-files.mjs";
 import {
   ensureMLX,
   mlxRoot,
@@ -86,13 +87,15 @@ export async function discoverModels() {
       if (
         e.isDirectory() &&
         !e.name.startsWith(".") &&
-        !["runtime-b12603", "cache"].includes(e.name)
+        !e.name.startsWith("runtime-") &&
+        e.name !== "cache"
       )
         await walk(p, source, depth + 1);
       else if (
         e.isFile() &&
         e.name.endsWith(".gguf") &&
-        !/mmproj|lora|imatrix/i.test(e.name)
+        !/mmproj|lora|imatrix/i.test(e.name) &&
+        !draftWeight(e.name)
       ) {
         const stat = await fs.stat(p);
         if (stat.size < 1024 * 1024) continue;

@@ -5,6 +5,16 @@ export const safeModelFile = (n) =>
   !path.isAbsolute(n) &&
   !n.includes("\\") &&
   n.split("/").every((p) => p && p !== "." && p !== "..");
+// Speculative-decoding helpers ship beside the real weights; they are not the model.
+export const draftArchitectures = new Set(["dflash", "eagle3"]);
+export const draftWeight = (n) =>
+  /(^|[-_./])(draft|dflash|dspark|eagle3?)([-_.]|$)/i.test(n);
+// The first file of each complete GGUF weight set, excluding helpers.
+export const ggufWeight = (n) =>
+  /\.gguf$/i.test(n) &&
+  !/mmproj|lora|imatrix/i.test(n) &&
+  !draftWeight(n) &&
+  !/-\d{5}-of-/.test(n.replace("-00001-of-", "-first-of-"));
 
 export function ggufFiles(files, filename, projector) {
   if (

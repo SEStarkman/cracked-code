@@ -232,6 +232,7 @@ test("live media feed preserves popularity, excludes unknown pipelines from fit 
     const all = await mediaLibrarySearch({
       task: "image",
       sort: "popular",
+      source: "all",
       limit: 2,
     });
     assert.equal(all.entries[0].repo, "example/adapter");
@@ -243,6 +244,7 @@ test("live media feed preserves popularity, excludes unknown pipelines from fit 
     const fit = await mediaLibrarySearch({
       task: "image",
       sort: "popular",
+      source: "all",
       limit: 2,
       fit: "fits",
     });
@@ -262,6 +264,7 @@ test("live media feed preserves popularity, excludes unknown pipelines from fit 
     const cached = await mediaLibrarySearch({
       task: "image",
       sort: "popular",
+      source: "all",
       limit: 2,
       fit: "fits",
     });

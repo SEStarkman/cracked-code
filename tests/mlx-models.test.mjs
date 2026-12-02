@@ -49,3 +49,12 @@ test("MLX discovery checks actual architecture and shard completeness rather tha
     await fs.rm(dir, { recursive: true, force: true });
   }
 });
+test("MLX architecture list comes from the pinned mlx-lm wheel", async () => {
+  const read = async (f) =>
+    JSON.parse(await fs.readFile(new URL("../server/" + f, import.meta.url)));
+  const list = await read("mlx-architectures.json"),
+    lock = await read("mlx-runtime.json"),
+    wheel = lock.packages.find((p) => p.name === "mlx-lm");
+  assert.equal(list.runtime, "mlx-lm " + wheel.version);
+  assert.equal(list.sourceSHA256, wheel.sha256);
+});

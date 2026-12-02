@@ -1,7 +1,7 @@
 {
-  "runtime": "llama.cpp b12603",
-  "source": "https://github.com/ggml-org/llama.cpp/blob/b12603/src/llama-arch.cpp",
-  "sourceSHA256": "2ae49a0d1defc4b5e329e8b339695a8b77c9f7d1665277bb891826faf3cd97ef",
+  "runtime": "llama.cpp b12913",
+  "source": "https://github.com/ggml-org/llama.cpp/blob/b12913/src/llama-arch.cpp",
+  "sourceSHA256": "3df8475be6d797bb25c1c3811c1b71e134b073d9a8935f61da8380ca58ddebbd",
   "architectures": [
     "llama",
     "llama4",
@@ -121,6 +121,7 @@
     "dots3note",
     "arcee",
     "afmoe",
+    "minicpm5_moe",
     "laguna",
     "ernie4_5",
     "ernie4_5-moe",
@@ -129,6 +130,7 @@
     "hunyuan_vl",
     "hy_v3",
     "hy_v4",
+    "hy_v4_flash",
     "smollm3",
     "gpt-oss",
     "lfm2",
@@ -165,12 +167,14 @@
     "kimi-linear",
     "kimi-k3",
     "kimi-k31",
+    "raon1",
     "glm5-next",
     "talkie",
     "mellum",
     "nanbeige",
     "qwen3tts",
     "pockettts",
+    "moshi",
     "zonos3",
     "kokoro",
     "tiny-voca",
@@ -180,7 +184,6 @@
     "ricursive",
     "inkling2",
     "inkling2_loop",
-    "domynedge",
-    "(unknown)"
+    "domynedge"
   ]
 }

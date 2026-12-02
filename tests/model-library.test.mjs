@@ -77,13 +77,16 @@ await test("library manifest planning and cached discovery", async (t) => {
     );
   };
   try {
-    const r = await librarySearch({ format: "GGUF" });
+    const r = await librarySearch({ format: "GGUF", source: "all" });
     assert.equal(r.entries[0].repo, "org/new");
     state.offline = true;
-    const cached = await librarySearch({ format: "GGUF" });
+    const cached = await librarySearch({ format: "GGUF", source: "all" });
     assert.equal(cached.cached, true);
     assert.equal(calls, 1);
-    await assert.rejects(librarySearch({ query: "not-cached" }), /No saved/);
+    await assert.rejects(
+      librarySearch({ query: "not-cached", source: "all" }),
+      /No saved/,
+    );
     state.offline = false;
     const plan = await libraryPlan({
       repo: "org/audio",
