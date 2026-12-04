@@ -1,7 +1,7 @@
 {
-  "runtime": "llama.cpp b12913",
-  "source": "https://github.com/ggml-org/llama.cpp/blob/b12913/src/llama-arch.cpp",
-  "sourceSHA256": "3df8475be6d797bb25c1c3811c1b71e134b073d9a8935f61da8380ca58ddebbd",
+  "runtime": "llama.cpp b12992",
+  "source": "https://github.com/ggml-org/llama.cpp/blob/b12992/src/llama-arch.cpp",
+  "sourceSHA256": "2447b4d21c11e7f379d3d53c4042f105f9f066ab219fa9e89295e622682f347b",
   "architectures": [
     "llama",
     "llama4",
@@ -40,6 +40,7 @@
     "qwen35",
     "qwen35moe",
     "clef",
+    "clef-omni",
     "vllm-decision2",
     "qwen4exp",
     "phi2",
@@ -180,6 +181,7 @@
     "tiny-voca",
     "k2-horizon",
     "beam",
+    "ergo",
     "kolibri1",
     "ricursive",
     "inkling2",
