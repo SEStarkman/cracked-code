@@ -9,7 +9,7 @@ export const assetsRoot =
   );
 export const runtimePath = path.join(
   assetsRoot,
-  "runtime/llama-b12913",
+  "runtime/llama-b12992",
   process.platform === "win32" ? "llama-server.exe" : "llama-server",
 );
 export const browserPath = path.join(

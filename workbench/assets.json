@@ -1,9 +1,9 @@
 {
   "runtime": {
-    "version": "b12913",
-    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12913/llama-b12913-bin-macos-arm64.tar.gz",
-    "sha256": "a48facf4c442cc5188ee5fb1be637dd290a04619c798b9fd6d117bae74f71f2c",
-    "filename": "llama-b12913-bin-macos-arm64.tar.gz"
+    "version": "b12992",
+    "url": "https://github.com/ggml-org/llama.cpp/releases/download/b12992/llama-b12992-bin-macos-arm64.tar.gz",
+    "sha256": "87e719be29eb90098eb656ce1ee66ce3653a066f1a1e748694f07434cdc28c57",
+    "filename": "llama-b12992-bin-macos-arm64.tar.gz"
   },
   "browser": {
     "version": "159.0.8154.6",

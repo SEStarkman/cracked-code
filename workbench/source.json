@@ -3,27 +3,27 @@
   "tag": "1.143.1",
   "commit": "e646868227c3e3a9e3f24277c8c7220be42c0be7",
   "node": "24.18.0",
-  "llama": "b12913",
+  "llama": "b12992",
   "runtimes": {
     "darwin-x64": [
       "macos-x64.tar.gz",
-      "52330e209a98d45dec72dec47d7d94622ad755466247ab28441e6b8baa109108"
+      "3caad884ef3ce45625086ee0c4d1a21e8599c2758543bdbdd590ca5b20993b91"
     ],
     "linux-x64": [
       "ubuntu-x64.tar.gz",
-      "3be52e7b04e3a38738ee2f8ed138a77be1912a601c8058b01e425a1cc38bdc47"
+      "0c9bceadeef6b3db405dc0c3a8778fb5a79fd87d53b3167cb13e3cbef46639fe"
     ],
     "linux-arm64": [
       "ubuntu-arm64.tar.gz",
-      "5b61898766fb9e6d0bc2b392bce5bf75edbb3453b0bacfff79d4f074b9d2f7dc"
+      "36dad877d477d5c612d69329eec4b257a087d04805f772a4f6d22505aadf1c3e"
     ],
     "win32-x64": [
       "win-cpu-x64.zip",
-      "8df3d8f20453fdf42272f1c19f47cccce05f5012b6944d82fb36585867511141"
+      "e190171986f3e623706d8b0dd50f1c77941cab9bf6ce8d9706bdfeb7d66db454"
     ],
     "win32-arm64": [
       "win-cpu-arm64.zip",
-      "ca8dcd8a98098192a84060ea46fad3810a1351f4d98ff84922cd3fcfbb17e66e"
+      "fef1d26118f3a2882bfbbf0b2a4e3c8abef72fc17f96424d35be00376d3c9623"
     ]
   }
 }
