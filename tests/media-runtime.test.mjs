@@ -1,15 +1,14 @@
-// State/metadata/protocol checks. Real optimizer, adapter and video acceptance runs are separate.
+// Media runtime checks with mocked processes. Real video acceptance runs are separate.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs/promises";
 import path from "node:path";
-import crypto from "node:crypto";
 await fs.mkdir(path.resolve(".tmp"), { recursive: true });
-const root = await fs.mkdtemp(path.resolve(".tmp/character-test-"));
+const root = await fs.mkdtemp(path.resolve(".tmp/media-runtime-test-"));
 process.env.CRACKEDCODE_MEDIA_DIR = root;
 process.env.CRACKEDCODE_DATA_DIR = root + "/state";
 const n = await import("../server/native-media.mjs"),
-  t = await import("../server/character-training.mjs");
+  t = await import("../server/media-runtime.mjs");
 const plan = (input) => n.nativeMediaPlan(input, { memoryGB: 256 });
 test("long videos retain one continuous timeline with bounded carry windows, including no-cut requests", () => {
   for (const seconds of [6, 7, 10, 12, 15, 20, 30, 60]) {
@@ -43,10 +42,6 @@ test("long videos retain one continuous timeline with bounded carry windows, inc
   assert.throws(
     () => plan({ kind: "video", prompt: "a two minute video" }),
     /60 whole seconds/,
-  );
-  assert.throws(
-    () => plan({ kind: "image", prompt: "<lora:../../unknown:1>" }),
-    /saved character/,
   );
 });
 test("video quality respects hardware and resident coding-model budgets without changing the coding model", async () => {
@@ -89,57 +84,8 @@ test("video quality respects hardware and resident coding-model budgets without 
     /supported video resolution/,
   );
 });
-test("saved reference characters are not misrepresented as learned weights; trained weights must match their recorded digest", async () => {
-  assert.equal(
-    await t.trainedCharacterAdapter({ name: "Reference only", references: [] }),
-    null,
-  );
-  await assert.rejects(
-    t.trainedCharacterAdapter({
-      training: { status: "trained", adapterName: "../../outside" },
-    }),
-    /Invalid/,
-  );
-  const name = crypto.randomUUID() + "_" + crypto.randomUUID(),
-    dir = path.join(root, "native/training/adapters");
-  await fs.mkdir(dir, { recursive: true });
-  const bytes = Buffer.from("isolated checksum fixture");
-  await fs.writeFile(path.join(dir, name + ".safetensors"), bytes);
-  const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
-  const character = {
-    training: {
-      status: "trained",
-      adapterName: name,
-      sha256,
-      tensors: 40,
-      trigger: "cctest",
-    },
-  };
-  await assert.rejects(
-    t.trainedCharacterAdapter(character),
-    /matching character base model/,
-  );
-  await fs.appendFile(path.join(dir, name + ".safetensors"), "tampered");
-  await assert.rejects(t.trainedCharacterAdapter(character), /verification/);
-});
-test("incomplete model/runtime setup cannot train; unknown job and character paths cannot escape managed state", async () => {
-  assert.equal((await t.characterTrainingStatus()).ready, false);
-  await assert.rejects(
-    t.characterTrainingStart({ name: "Missing tools", face: [], body: [] }),
-    /tools first/,
-  );
-  await assert.rejects(t.characterTrainingPause("../../elsewhere"), /Invalid/);
-  await assert.rejects(
-    t.characterTrainingResume("../../elsewhere"),
-    /tools first|Invalid|memory/,
-  );
-});
-test("every managed runtime/model artifact has a pinned immutable checksum and safe relative filename", () => {
-  const all = [
-    t.trainingRuntime.python,
-    ...t.trainingRuntime.packages,
-    ...t.trainingModels.flatMap((p) => p.files),
-  ];
+test("every managed runtime artifact has a pinned immutable checksum and safe relative filename", () => {
+  const all = [t.mediaRuntime.python, ...t.mediaRuntime.packages];
   for (const a of all) {
     assert.match(a.url, /^https:\/\//);
     assert.match(a.sha256, /^[0-9a-f]{64}$/);
@@ -148,16 +94,11 @@ test("every managed runtime/model artifact has a pinned immutable checksum and s
       !path.isAbsolute(a.filename) && !a.filename.split("/").includes(".."),
     );
   }
-  for (const p of t.trainingModels) {
-    assert.match(p.revision, /^[a-f0-9]{40}$/);
-    assert.ok(p.files.every((a) => a.url.includes(p.revision)));
-  }
 });
 
-test("training progress survives interleaved stderr bars and fragmented stdout JSON", async () => {
-  const { trainingEventReader } = await import("../server/training-events.mjs"),
-    seen = [],
-    feed = trainingEventReader((e) => seen.push(e));
+test("worker progress survives interleaved stderr bars and fragmented stdout JSON", () => {
+  const seen = [],
+    feed = t.workerEventReader((e) => seen.push(e));
   feed("stderr", "\r 10%|bar| 50/500");
   feed("stdout", "CRACKEDCODE_EV");
   feed("stderr", " console status without newline");

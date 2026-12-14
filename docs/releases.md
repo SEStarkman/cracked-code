@@ -20,7 +20,7 @@ The installer checks out the pinned upstream commit in a temporary directory, co
 | Windows | `%LOCALAPPDATA%\crackedcode-source`                                                   |
 | Linux   | `$XDG_DATA_HOME/crackedcode-source` (defaults to `~/.local/share/crackedcode-source`) |
 
-Use `npm run desktop` to launch the active build. A failed build leaves the previous installation usable. If a machine shutdown interrupts a build, check the PID in `install.lock/pid` under the install directory. Once that installer has exited, remove the stale `install.lock` directory and rerun the install command. Chats, models and workspace settings live separately in the editor profile. Older Mac users can keep their existing profile when moving to the source launcher.
+Use `npm run desktop` to launch the active build. A failed build leaves the previous installation usable. If a machine shutdown interrupts a build, check the PID in `install.lock/pid` under the install directory. Once that installer has exited, remove the stale `install.lock` directory and rerun the install command. Chats, models and workspace settings live separately in the editor profile.
 
 ## Publish a version
 

@@ -14,7 +14,7 @@ labels: bug
 **Environment**
 
 - App version:
-- macOS version and Apple chip:
+- Operating system and CPU:
 - RAM:
 - Model repository, format and quantization:
 

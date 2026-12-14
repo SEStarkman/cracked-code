@@ -4,11 +4,7 @@ Work in the existing checkout on feature branches. Do not commit or publish unle
 
 ## Layout
 
-- `workbench/`: bundled native Code - OSS extension, webview bridge, commands and dark defaults.
-- `src/`: React/TypeScript agent, model library and media views, plus the browser development harness.
-- `server/`: loopback-only API, state, filesystem boundaries, model supervisor and agent tools.
-- `server/vendor/ltx/`: pinned upstream video source. Keep only files the video worker imports, and record every removed or changed file in `PROVENANCE.json`.
-- `scripts/source-install.mjs`: desktop source install, integration and clean-profile startup verification. Preserve upstream licenses and required product metadata.
+See [docs/architecture.md](docs/architecture.md). In `server/vendor/ltx/` keep only files the video worker imports, and record every removed or changed file in `PROVENANCE.json`. Preserve upstream licenses and required product metadata in source builds.
 
 ## Every change
 
@@ -44,9 +40,6 @@ Work in the existing checkout on feature branches. Do not commit or publish unle
 
 - Create uses crackedcode-managed native inference with complete pinned model packs, plain-English prompts, real reference conditioning and saved characters. It must not require ComfyUI, a node graph, a user Python environment or an external generation service. Jobs from the old ComfyUI path stay in history, read-only.
 - Persist outputs independently of runtime history, validate media types and keep clear failure states. Check the bundled media executable's real macOS deployment target and gate it separately from the editor's minimum OS.
-- Reference conditioning and saved seeds do not establish identity preservation or trained character weights. Verify actual reference-conditioned outputs, including first-frame-to-video staging, and keep working inference distinct from visual consistency and LoRA fine-tuning.
-- Character training must produce learned, finite, nonzero weights and keep the optimizer and dataset for recovery. Never publish an adapter when the native engine applies only some tensors. Verify resumed optimizer progress, all-tensor loading and novel outputs separately from reference conditioning. Image-denoising progress must not overwrite the saved optimizer-step count.
-- Optimizer updates and tensor loading do not establish likeness. Validate generated faces against the uploaded subject and inspect actual outputs before publishing a character. Use photo-derived appearance conditioning and saved reference anchors alongside learned weights; keep face diagnostics distinct from body-shape guarantees.
-- Character preview retries must explicitly replace their app-owned output path and verify the newly rendered file, so library auto-numbering cannot leave validation reading an old render.
+- Reference conditioning and saved seeds do not establish identity preservation. Verify actual reference-conditioned outputs, including first-frame-to-video staging.
 - Longer videos must contain generated motion; never stretch, loop or crossfade, or present independently generated shots as one continuous take. Continuous video carries prior motion through both denoising stages; verify actual adjacent frames, face, body and outfit around carry boundaries on decoded frames.
 - Budget video decoding alongside the loaded coding model without switching or unloading it. New worker progress fields must reach active-job polling as well as completed history; concurrency tests must see the media job still running while coding inference happens.

@@ -13,6 +13,6 @@ Include the affected version, platform/model format, minimal reproduction and th
 - External pages and model metadata are untrusted data. Discovery never installs arbitrary code from a model repository.
 - Runtimes and supported model packs use pinned checksums. Supported setup repairs only the app-managed environment.
 - Agent browsing uses an isolated profile. Online searches, page reads and downloads contact external services; offline mode blocks those external operations.
-- Chats, reference photos, learned character data and generated outputs are local user data and must never be committed or included in releases.
+- Chats, reference photos, saved characters and generated outputs are local user data and must never be committed or included in releases.
 
 A clean secret scan is not a guarantee that software has no vulnerabilities. Report suspected leaks privately. Rotate an exposed credential before attempting Git-history cleanup; deleting a file in a later commit does not remove its earlier versions.

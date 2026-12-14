@@ -1,6 +1,6 @@
 # Contributing
 
-Start with an issue describing the behavior you want to change. For a bug, include steps to reproduce, app/macOS version, hardware, model repository/format and a redacted error. Do not attach chats, reference photos, credentials or an entire application-support directory.
+Start with an issue describing the behavior you want to change. For bugs, use the bug report template.
 
 ## Local setup
 
@@ -26,8 +26,7 @@ The one-line installers are `scripts/install.sh` and `scripts/install.ps1`; the 
 - Add or update a test for a concrete uncovered failure. Keep permission, persistence, compatibility and release checks; avoid assertions that merely repeat implementation details.
 - Use the existing Node test runner. Fast tests use isolated fixtures and mocks where appropriate; they do not certify real model quality or a fresh native installation.
 - Verify affected native behavior on macOS. Use isolated profiles; never run acceptance against a personal profile.
-- Run `npm run format`, `npm run check`, `npm test`, `npm run build` and `git diff --check` before a PR.
-- Explain behavior, validation and remaining limitations in the PR. Never claim successful inference, identity preservation or release qualification from mocked tests.
+- Explain behavior, validation and remaining limitations in the PR. Never claim successful inference or release qualification from mocked tests.
 
 `node scripts/qualify-mlx-models.mjs [model ids]` runs live checks against MLX models installed on an Apple silicon Mac; it does not certify general coding quality. Native acceptance takes explicit model/cache inputs. Missing inputs must fail before starting the app; tests must not silently fall back to someone’s model directory.
 

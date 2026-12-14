@@ -194,8 +194,8 @@ test("live media feed preserves popularity, excludes unknown pipelines from fit 
       nativeMediaStatus: async () => ({ available: true, packs: [] }),
     },
   });
-  t.mock.module("../server/character-training.mjs", {
-    namedExports: { characterRuntimeStatus: async () => ({ ready: false }) },
+  t.mock.module("../server/media-runtime.mjs", {
+    namedExports: { mediaRuntimeStatus: async () => ({ ready: false }) },
   });
   const old = globalThis.fetch;
   let calls = 0;

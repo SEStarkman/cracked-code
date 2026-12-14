@@ -40,10 +40,7 @@ export function catalogMediaVariant(pack, repo, siblings) {
   };
 }
 const managedRuntime = JSON.parse(
-  await fs.readFile(
-    new URL("./training-runtime.json", import.meta.url),
-    "utf8",
-  ),
+  await fs.readFile(new URL("./media-runtime.json", import.meta.url), "utf8"),
 );
 // Keep compressed downloads plus a conservative extraction budget; this is an estimate.
 export const mediaToolsDiskBytes =

@@ -489,7 +489,7 @@ test(
   () => {
     const script = `
 import sys, json
-sys.path.insert(0, "server/training")
+sys.path.insert(0, "server/media-worker")
 from video_region import plan_window, latent_index, latent_frames, working_size
 cases = [(144, 24, 84), (144, 24, 144), (144, 0, 30), (40, 10, 30), (1441, 700, 821), (9, 0, 9)]
 out = [plan_window(*c) for c in cases]
