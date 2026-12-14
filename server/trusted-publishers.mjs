@@ -18,12 +18,16 @@ const sets = Object.fromEntries(
 );
 const owner = (repo) => String(repo).split("/")[0].toLowerCase();
 // Labs are trusted for anything they publish. Converters only for conversions
-// of a lab's model, since they also repackage community finetunes.
+// of a lab's model, since they also repackage community finetunes. Some of
+// those are tagged as plain conversions of the lab's model, so names that
+// announce removed safeguards are excluded too.
+const modified =
+  /uncensor|decensor|abliterat|obliterat|heretic|jailbr|unfilter/i;
 export function trustedPublisher(model, kind = "coding") {
   const { labs, converters } = sets[kind];
   const id = typeof model === "string" ? model : model.id;
   if (labs.has(owner(id))) return true;
-  if (!converters.has(owner(id))) return false;
+  if (!converters.has(owner(id)) || modified.test(id)) return false;
   const bases = (model.tags || [])
     .filter((t) => t.startsWith("base_model:"))
     .map((t) => t.split(":").at(-1));
