@@ -50,6 +50,22 @@ def plan_window(total, start, end, context=CONTEXT_FRAMES):
     raise ValueError("The marked range does not fit one editing window")
 
 
+def plan_clip(total, start, end):
+    """plan_window, plus how many copies of the last frame to append.
+
+    Generated clips hold 8k frames, so a range from the first frames to the clip end has no
+    8k+1 window inside the clip. The window then runs up to seven frames past the end.
+    """
+    try:
+        return (*plan_window(total, start, end), 0)
+    except ValueError:
+        pad = -(total - 1) % 8
+        if not pad or end > total:
+            raise
+    first, frames, tail = plan_window(total + pad, start, end)
+    return first, frames, tail, max(0, first + frames - total)
+
+
 def working_size(width, height):
     scale = min(1.0, MAX_WORKING_SIDE / max(width, height))
     w = max(LATENT_SCALE, round(width * scale / LATENT_SCALE) * LATENT_SCALE)
@@ -126,7 +142,7 @@ def region_edit(request, event, check):
         raise ValueError("Choose a clip up to 60 seconds and 2048 pixels")
     start = round(request["startSeconds"] * fps)
     end = min(total, round(request["endSeconds"] * fps))
-    first, frames, tail = plan_window(total, start, end)
+    first, frames, tail, pad = plan_clip(total, start, end)
     work_w, work_h = working_size(width, height)
 
     marked = None
@@ -145,6 +161,7 @@ def region_edit(request, event, check):
                 break
             if index >= first:
                 window.append(frame.to_ndarray(format="rgb24"))
+    window += window[-1:] * pad
     if len(window) != frames:
         raise ValueError("The clip could not be read")
     check()
@@ -245,7 +262,7 @@ def region_edit(request, event, check):
     aggressive_cleanup()
 
     # Frames the model regenerated: whole latent frames from the marked range up to the pinned frame.
-    edit_first, edit_last = first + erase_first, first + erase_last
+    edit_first, edit_last = first + erase_first, min(total, first + erase_last)
     if marked is None:
         alpha = np.ones((height, width, 1), np.float32)
     else:

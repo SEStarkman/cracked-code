@@ -490,14 +490,16 @@ test(
     const script = `
 import sys, json
 sys.path.insert(0, "server/media-worker")
-from video_region import plan_window, latent_index, latent_frames, working_size
+from video_region import plan_window, plan_clip, latent_index, latent_frames, working_size
 cases = [(144, 24, 84), (144, 24, 144), (144, 0, 30), (40, 10, 30), (1441, 700, 821), (9, 0, 9)]
 out = [plan_window(*c) for c in cases]
 errors = []
 for args in [(144, 30, 30), (144, 0, 122), (8, 0, 4), (144, 100, 150)]:
     try: plan_window(*args); errors.append(None)
     except ValueError as e: errors.append(str(e))
-print(json.dumps({"windows": out, "errors": errors, "latent": [latent_index(f) for f in (0, 1, 8, 9, 16, 17)], "frames": [latent_frames(i) for i in (0, 1, 2)], "size": [working_size(1280, 720), working_size(2048, 1152), working_size(512, 320)]}))
+try: plan_clip(96, 0, 97); errors.append(None)
+except ValueError as e: errors.append(str(e))
+print(json.dumps({"windows": out, "errors": errors, "clips": [plan_clip(*c) for c in [(96, 0, 96), (48, 3, 48), (97, 0, 97), (144, 24, 84)]], "latent": [latent_index(f) for f in (0, 1, 8, 9, 16, 17)], "frames": [latent_frames(i) for i in (0, 1, 2)], "size": [working_size(1280, 720), working_size(2048, 1152), working_size(512, 320)]}))
 `;
     const v = JSON.parse(
       execFileSync(python(), ["-I", "-c", script], {
@@ -528,6 +530,13 @@ print(json.dumps({"windows": out, "errors": errors, "latent": [latent_index(f) f
     });
     assert.deepEqual(v.windows[1].slice(2), [false]);
     assert.ok(v.errors.every(Boolean));
+    // A generated 8k-frame clip marked from its start to its end borrows one repeated frame.
+    assert.deepEqual(v.clips, [
+      [0, 97, false, 1],
+      [0, 49, false, 1],
+      [0, 97, false, 0],
+      [0, 97, true, 0],
+    ]);
     assert.deepEqual(v.latent, [0, 1, 1, 2, 2, 3]);
     assert.deepEqual(v.frames, [
       [0, 1],

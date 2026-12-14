@@ -17,6 +17,13 @@ test("labs are trusted; converters only for conversions of a lab's model", () =>
     false,
   );
   assert.equal(trustedPublisher({ id: "unsloth/z-GGUF", tags: [] }), false);
+  assert.equal(
+    trustedPublisher({
+      id: "mlx-community/x-Uncensored-v2-8bit",
+      tags: base("Qwen/x"),
+    }),
+    false,
+  );
   assert.equal(trustedPublisher("black-forest-labs/FLUX", "media"), true);
   assert.equal(trustedPublisher("black-forest-labs/FLUX"), false);
 });

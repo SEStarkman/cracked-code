@@ -127,7 +127,9 @@ export async function discoverModels() {
         }
         found.push({
           id: fileId(p),
-          name: e.name.replace(/\.gguf$/i, "").replaceAll("-", " "),
+          name: e.name
+            .replace(/(-\d{5}-of-\d{5})?\.gguf$/i, "")
+            .replaceAll("-", " "),
           filename: e.name,
           path: p,
           format: "GGUF",
