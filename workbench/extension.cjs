@@ -557,16 +557,14 @@ async function offerSourceUpdate(release) {
         },
       );
     }
-    const [downloads, media, training] = await Promise.all([
+    const [downloads, media] = await Promise.all([
       backend.modelLibrary.libraryJobs(),
       backend.nativeMedia.nativeMediaList(),
-      backend.characterTraining.characterTrainingList(),
     ]);
     const busy = [
       ...models.downloads.values(),
       ...downloads,
       ...media.jobs,
-      ...training,
     ].some((item) =>
       [
         "downloading",
@@ -697,7 +695,7 @@ async function activate(ctx) {
   backend.tasks = await load("tasks.mjs");
   backend.media = await load("media.mjs");
   backend.nativeMedia = await load("native-media.mjs");
-  backend.characterTraining = await load("character-training.mjs");
+  backend.mediaRuntime = await load("media-runtime.mjs");
   backend.modelLibrary = await load("model-library.mjs");
   backend.hub = await load("hub-access.mjs");
   const syncHubAccount = async () =>
@@ -928,7 +926,7 @@ async function activate(ctx) {
 }
 async function deactivate() {
   agent?.cancelRun();
-  await backend?.characterTraining?.stopCharacterTraining();
+  await backend?.mediaRuntime?.stopMediaRuntime();
   await backend?.nativeMedia?.stopNativeMedia();
   models?.cancelDownloads();
   backend?.modelLibrary?.libraryPauseAll();

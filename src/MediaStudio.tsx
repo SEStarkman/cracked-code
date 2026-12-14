@@ -1,4 +1,3 @@
-import CharacterStudio from "./CharacterStudio";
 import RegionEditor, { type RegionFix } from "./RegionEditor";
 import { useEffect, useRef, useState } from "react";
 import { api, post } from "./api";
@@ -28,7 +27,6 @@ type Character = {
   id: string;
   name: string;
   references: string[];
-  training?: { status: string };
 };
 type Job = {
   id: string;
@@ -116,7 +114,6 @@ export default function MediaStudio() {
     [pending, setPending] = useState(false),
     [ready, setReady] = useState(false),
     [modelsOpen, setModelsOpen] = useState(false),
-    [trainingOpen, setTrainingOpen] = useState(false),
     [advanced, setAdvanced] = useState<Record<string, number>>({}),
     [videoLength, setVideoLength] = useState<number>(),
     [videoSize, setVideoSize] = useState(""),
@@ -146,7 +143,7 @@ export default function MediaStudio() {
           ? engine?.selection?.image || "klein"
           : engine?.selection?.video || "ltx"),
     ),
-    needsImage = kind === "video" && !pickedCharacter?.training;
+    needsImage = kind === "video";
   const videoOptions = kind === "video" ? pack?.videoOptions : undefined,
     length = videoOptions?.lengths.includes(videoLength as number)
       ? (videoLength as number)
@@ -594,12 +591,6 @@ export default function MediaStudio() {
           </section>
         </div>
       )}
-      <CharacterStudio
-        open={trainingOpen}
-        close={() => setTrainingOpen(false)}
-        imagePack={engine?.packs.find((p) => p.id === "klein")}
-        onChange={refresh}
-      />
       <div className="media-body">
         <form className="media-controls" onSubmit={generate}>
           <label className="media-character-select">
@@ -687,21 +678,10 @@ export default function MediaStudio() {
               {characters.map((c) => (
                 <option key={c.id} value={c.id}>
                   {c.name}
-                  {c.training?.status === "trained"
-                    ? " · Trained"
-                    : " · References"}
                 </option>
               ))}
             </select>
           </label>
-          <button
-            type="button"
-            className="media-train-character"
-            onClick={() => setTrainingOpen(true)}
-          >
-            <UserRound size={14} />
-            Train character
-          </button>
           <div className="media-reference-section">
             <div className="media-reference-heading">
               <span>References</span>

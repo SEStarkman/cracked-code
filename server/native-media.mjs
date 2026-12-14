@@ -127,8 +127,8 @@ export async function nativeMediaStatus() {
     videoMemory = await videoHardware(),
     codingMemoryGB = videoMemory.codingMemoryGB,
     diskBytes = (await diskInfo(root)).availableBytes;
-  const { characterRuntimeStatus } = await import("./character-training.mjs"),
-    runtime = await characterRuntimeStatus();
+  const { mediaRuntimeStatus } = await import("./media-runtime.mjs"),
+    runtime = await mediaRuntimeStatus();
   const packs = await Promise.all(
     nativeCatalog.map(async (p) => {
       const flags = await Promise.all(p.files.map((a) => verified(p, a))),
@@ -287,7 +287,7 @@ export async function nativeMediaInstall(packId) {
     downloadBytes = p.files.reduce((n, a, i) => n + (flags[i] ? 0 : a.size), 0);
   const runtimeNeeded =
     (p.pipeline || p.id) === "ltx" &&
-    !(await (await import("./character-training.mjs")).characterRuntimeReady());
+    !(await (await import("./media-runtime.mjs")).mediaRuntimeReady());
   const fit = mediaCompatibility(
     { ...p, pipeline: p.pipeline || p.id },
     {
@@ -309,9 +309,8 @@ export async function nativeMediaInstall(packId) {
     let failure;
     try {
       if ((p.pipeline || p.id) === "ltx") {
-        const { characterRuntimeInstall } =
-          await import("./character-training.mjs");
-        await characterRuntimeInstall();
+        const { installMediaRuntime } = await import("./media-runtime.mjs");
+        await installMediaRuntime();
       }
       const results = await Promise.allSettled(
         p.files.map(async (a) => {
@@ -390,8 +389,8 @@ export function nativeMediaPause(packId) {
   if (
     (nativeCatalog.find((p) => p.id === packId)?.pipeline || packId) === "ltx"
   )
-    import("./character-training.mjs")
-      .then((t) => t.characterRuntimePause())
+    import("./media-runtime.mjs")
+      .then((t) => t.mediaRuntimePause())
       .catch(() => {});
   return { paused: true };
 }
@@ -418,8 +417,6 @@ export function nativeMediaPlan(
   input,
   hardware = { memoryGB: os.totalmem() / 1024 ** 3 },
 ) {
-  if (/<lora:/i.test(input.prompt || ""))
-    throw Error("Select a saved character instead of entering adapter tags");
   if (!["image", "video"].includes(input.kind))
     throw Error("Choose image or video");
   if (
@@ -584,9 +581,7 @@ export function nativeMediaArgs(plan, pack, paths, references, output) {
   const image = pack.id === "klein" || pack.id === "qwen-image-21";
   const args = [
     "--diffusion-model",
-    pack.id === "klein" && plan.adapter
-      ? plan.adapter.modelPath
-      : paths.diffusion,
+    paths.diffusion,
     "--vae",
     paths.vae,
     image ? "--llm" : "--t5xxl",
@@ -602,9 +597,7 @@ export function nativeMediaArgs(plan, pack, paths, references, output) {
     "-s",
     String(plan.seed),
     "--cfg-scale",
-    pack.id === "klein"
-      ? String(plan.imageCfg || (plan.adapter ? 1.5 : 1))
-      : "6.0",
+    pack.id === "klein" ? String(plan.imageCfg || 1) : "6.0",
     "--sampling-method",
     "euler",
     "-o",
@@ -614,7 +607,6 @@ export function nativeMediaArgs(plan, pack, paths, references, output) {
     // The bundled Metal backend crashes in the INT8 Qwen3-VL prompt encoder.
     // Keep diffusion and decoding on Metal and place just the encoder on CPU.
     if (pack.id === "qwen-image-21") args.push("--backend", "te=cpu");
-    if (plan.adapter) args.push("--lora-model-dir", plan.adapter.dir);
     args.push("--offload-to-cpu");
     for (const r of references) args.push("-r", r);
     // Masked regeneration: white mask pixels are repainted, the rest is kept as latent context.
@@ -781,9 +773,6 @@ export async function nativeMediaGenerate(input) {
       (c) => c.id === plan.characterId,
     );
     if (!c) throw Error("Character not found");
-    const { trainedCharacterAdapter } =
-      await import("./character-training.mjs");
-    plan.adapter = await trainedCharacterAdapter(c);
     plan.references = [...new Set([...c.references, ...plan.references])];
     if (plan.references.length > 4)
       throw Error("Choose up to four character and scene references combined");
@@ -792,22 +781,10 @@ export async function nativeMediaGenerate(input) {
     ? "Preserve the same person, face, body proportions and identifying features from the supplied reference images. " +
       plan.prompt
     : plan.prompt;
-  if (plan.adapter) {
-    plan.imageSteps = 28;
-    if (plan.kind === "image" && input.advanced?.steps === undefined)
-      plan.steps = 28;
-  }
-  if (plan.adapter)
-    plan.imagePrompt =
-      plan.adapter.trigger +
-      ", a " +
-      plan.adapter.appearance +
-      ". " +
-      plan.imagePrompt;
   if (plan.shots.length) {
-    const { characterRuntimeReady } = await import("./character-training.mjs");
-    if (!(await characterRuntimeReady()))
-      throw Error("Download character training tools for longer videos first");
+    const { mediaRuntimeReady } = await import("./media-runtime.mjs");
+    if (!(await mediaRuntimeReady()))
+      throw Error("Download media tools for longer videos first");
   }
   const status = await nativeMediaStatus();
   for (const [kind, selection] of [
@@ -821,10 +798,6 @@ export async function nativeMediaGenerate(input) {
     )
       throw Error("Select an installed matching generation model");
   }
-  if (plan.adapter && plan.imageModel !== "klein")
-    throw Error(
-      "Trained characters require their original image base; select FLUX.2 Klein 4B",
-    );
   if (!status.available)
     throw Error(
       status.supported
@@ -833,12 +806,8 @@ export async function nativeMediaGenerate(input) {
     );
   const needed =
     plan.kind === "video"
-      ? plan.adapter
-        ? [plan.videoModel]
-        : [plan.imageModel, plan.videoModel]
-      : plan.adapter
-        ? []
-        : [plan.imageModel];
+      ? [plan.imageModel, plan.videoModel]
+      : [plan.imageModel];
   for (const p of needed.map((id) => status.packs.find((p) => p.id === id))) {
     if (!p?.compatible)
       throw Error("This model exceeds the estimated memory budget");
@@ -922,15 +891,10 @@ async function run(job, references) {
       delete job.progress;
       await commitJob(job);
       if (job.cancelRequested) throw Error("Cancelled");
-      if (pipeline === "ltx" || (image && job.adapter?.engine === "mlx")) {
-        const { generateCharacterImage, generateLocalVideo, regionLocalVideo } =
-          await import("./character-training.mjs");
-        const generate =
-          pipeline === "ltx"
-            ? job.edit
-              ? regionLocalVideo
-              : generateLocalVideo
-            : generateCharacterImage;
+      if (pipeline === "ltx") {
+        const { generateLocalVideo, regionLocalVideo } =
+          await import("./media-runtime.mjs");
+        const generate = job.edit ? regionLocalVideo : generateLocalVideo;
         let started = Date.now(),
           phase;
         timer = setInterval(async () => {
@@ -997,16 +961,9 @@ async function run(job, references) {
             },
           );
           active.child = child;
-          let tail = "",
-            applied = null;
+          let tail = "";
           const consume = (b) => {
             tail = (tail + b.toString()).slice(-2000);
-            const count = [
-              ...tail.matchAll(
-                /\((\d+) \/ (\d+)\) LoRA tensors have been applied/g,
-              ),
-            ].at(-1);
-            if (count) applied = [Number(count[1]), Number(count[2])];
             const progress = nativeMediaProgress(
               tail,
               image && job.kind === "video" ? job.imageSteps || 4 : job.steps,
@@ -1031,16 +988,6 @@ async function run(job, references) {
                   "Native model generation failed. " +
                     tail.replace(/\u001b\[[0-9;]*m/g, "").slice(-500),
                 ),
-              );
-            else if (
-              image &&
-              job.adapter &&
-              (!applied ||
-                applied[0] !== job.adapter.tensors ||
-                applied[1] !== job.adapter.tensors)
-            )
-              reject(
-                Error("The image engine did not apply every character weight"),
               );
             else resolve();
           });
@@ -1112,10 +1059,9 @@ async function run(job, references) {
       job.stage = "Assembling video";
       delete job.progress;
       await commitJob(job);
-      const { assembleCharacterVideo } =
-        await import("./character-training.mjs");
+      const { assembleVideo } = await import("./media-runtime.mjs");
       const movie = path.join(dir, "output.mp4");
-      await assembleCharacterVideo(
+      await assembleVideo(
         {
           sources,
           output: movie,
@@ -1275,7 +1221,6 @@ async function imageRegionFix(job, dir, stage) {
       imagePrompt: job.prompt,
       editImage: cropImage,
       editMask: cropMask,
-      adapter: undefined,
       raw: true,
     },
   );

@@ -437,8 +437,8 @@ export async function mediaLibraryRepository({ repo, revision, task }) {
       await write(path.join(root, "plans", v.pack.id + ".json"), v.pack);
   const { nativeMediaStatus } = await import("./native-media.mjs");
   const native = await nativeMediaStatus();
-  const { characterRuntimeStatus } = await import("./character-training.mjs");
-  const videoRuntime = await characterRuntimeStatus();
+  const { mediaRuntimeStatus } = await import("./media-runtime.mjs");
+  const videoRuntime = await mediaRuntimeStatus();
   for (const v of result.variants) {
     const existing = native.packs.find((p) => p.id === v.pack.id);
     if (existing?.compatibility)

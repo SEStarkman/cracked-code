@@ -1,5 +1,5 @@
 import { inspectTask, rollbackTask } from "./tasks.mjs";
-import { projectContext, warmWorkspace } from "./project.mjs";
+import { warmWorkspace } from "./project.mjs";
 import { repositoryFiles } from "./repository-files.mjs";
 import { setupRepository } from "./model-setup.mjs";
 import { hubConnected, hubSession } from "./hub-access.mjs";
@@ -17,15 +17,7 @@ import {
   libraryPause,
   libraryPauseAll,
 } from "./model-library.mjs";
-import {
-  characterTrainingStatus,
-  characterTrainingInstall,
-  characterTrainingPauseSetup,
-  characterTrainingStart,
-  characterTrainingPause,
-  characterTrainingResume,
-  stopCharacterTraining,
-} from "./character-training.mjs";
+import { mediaRuntimePause, stopMediaRuntime } from "./media-runtime.mjs";
 import {
   nativeMediaDownloads,
   nativeMediaSelect,
@@ -122,26 +114,6 @@ export function createServer() {
           json(res, 403, { error: "Invalid client token" });
           return;
         }
-        if (route === "/api/media/training/status" && method === "GET")
-          return json(res, 200, await characterTrainingStatus());
-        if (route === "/api/media/training/install" && method === "POST")
-          return json(res, 200, await characterTrainingInstall());
-        if (route === "/api/media/training/pause-setup" && method === "POST")
-          return json(res, 200, characterTrainingPauseSetup());
-        if (route === "/api/media/training/jobs" && method === "POST")
-          return json(res, 200, await characterTrainingStart(await body(req)));
-        if (route === "/api/media/training/pause" && method === "POST")
-          return json(
-            res,
-            200,
-            await characterTrainingPause((await body(req)).id),
-          );
-        if (route === "/api/media/training/resume" && method === "POST")
-          return json(
-            res,
-            200,
-            await characterTrainingResume((await body(req)).id),
-          );
         if (route === "/api/media/native/selection" && method === "POST")
           return json(res, 200, await nativeMediaSelect(await body(req)));
         if (route === "/api/media/native/status" && method === "GET")
@@ -286,7 +258,7 @@ export function createServer() {
             if (b.offline) {
               cancelDownloads();
               libraryPauseAll();
-              characterTrainingPauseSetup();
+              mediaRuntimePause();
               for (const pack of nativeCatalog) nativeMediaPause(pack.id);
             }
           }
@@ -368,15 +340,6 @@ export function createServer() {
             return;
           }
         }
-        if (route === "/api/project/context" && method === "GET")
-          return json(
-            res,
-            200,
-            await projectContext(
-              state.workspace,
-              u.searchParams.get("q") || "",
-            ),
-          );
         if (route === "/api/tasks/rollback" && method === "POST") {
           if (currentRun)
             throw Error("Stop the agent before restoring a checkpoint");
@@ -517,7 +480,7 @@ if (
   console.log("crackedcode http://127.0.0.1:4387");
   const shutdown = async () => {
     cancelRun();
-    await stopCharacterTraining();
+    await stopMediaRuntime();
     await stopNativeMedia();
     libraryPauseAll();
     await stopModel();

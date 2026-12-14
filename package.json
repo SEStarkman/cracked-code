@@ -1,15 +1,13 @@
 {
   "name": "crackedcode",
-  "version": "0.16.6",
+  "version": "0.16.7",
   "private": true,
   "type": "module",
   "description": "A local coding workspace",
   "scripts": {
     "dev": "node scripts/dev.mjs",
     "dev:web": "vite --host 127.0.0.1 --port 5178 --strictPort",
-    "dev:server": "node server/index.mjs",
     "build": "vite build",
-    "start": "node server/index.mjs",
     "check": "tsc --noEmit && node --check server/index.mjs && node --check workbench/extension.cjs && node --check workbench/bridge.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
