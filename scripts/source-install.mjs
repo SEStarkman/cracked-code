@@ -91,7 +91,11 @@ if (process.argv.includes("--start")) {
     const receipt = {
       version,
       dir: candidate,
-      previous: installed?.dir || null,
+      // Reinstalling a version keeps the older one to go back to.
+      previous:
+        (installed?.version === version
+          ? installed.previous
+          : installed?.dir) || null,
       node: await stableNode(),
       npm,
     };

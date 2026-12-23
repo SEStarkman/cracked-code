@@ -526,6 +526,9 @@ export async function buildWorkbench(root, work) {
   await run("git", [
     "-c",
     "core.autocrlf=false",
+    // The source patches match across lines, so Windows needs LF too.
+    "-c",
+    "core.eol=lf",
     "clone",
     "--quiet",
     "--depth=1",

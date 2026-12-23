@@ -108,6 +108,10 @@ test(
     for (const name of [...names, ".old-" + old.replace("0.1", "0.0"), "notes"])
       await fs.mkdir(path.join(builds, name), { recursive: true });
     const quit = await open(await bundle(path.join(builds, running)));
+    // Crash reporters can outlive the app they belonged to.
+    const reporter = path.join(builds, old, "chrome_crashpad_handler");
+    await fs.copyFile(await bundle(path.join(builds, old)), reporter);
+    const quitReporter = await open(reporter);
     try {
       await pruneBuilds(path.dirname(builds), [
         path.join(builds, current),
@@ -116,6 +120,7 @@ test(
       ]);
     } finally {
       await quit();
+      await quitReporter();
     }
     assert.deepEqual(
       (await fs.readdir(builds)).sort(),
