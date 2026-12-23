@@ -107,10 +107,7 @@ test("references are real native inputs and prompts remain one process argument"
   assert.equal(v[v.indexOf("-i") + 1], "composed-first-frame.png");
   assert.equal(v[v.indexOf("-M") + 1], "vid_gen");
 });
-test("offline downloads fail before touching the network", async () => {
-  state.offline = true;
-  await assert.rejects(m.nativeMediaInstall("klein"), /offline/);
-  state.offline = false;
+test("unknown models are rejected before touching the network", async () => {
   await assert.rejects(m.nativeMediaInstall("unknown"), /Unknown/);
 });
 test("characters keep validated local image references and survive reads", async () => {

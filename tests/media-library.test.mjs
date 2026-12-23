@@ -260,14 +260,19 @@ test("live media feed preserves popularity, excludes unknown pipelines from fit 
     assert.equal(details.variants[0].files, 3);
     assert.equal(details.variants[0].compatible, true);
     const prior = calls;
-    state.offline = true;
+    const working = globalThis.fetch;
+    globalThis.fetch = async () => {
+      throw Error("Could not reach Hugging Face");
+    };
     const cached = await mediaLibrarySearch({
       task: "image",
       sort: "popular",
       source: "all",
       limit: 2,
       fit: "fits",
+      fresh: true,
     });
+    globalThis.fetch = working;
     assert.equal(cached.cached, true);
     assert.equal(calls, prior);
     assert.equal(cached.entries.length, 1);

@@ -98,6 +98,7 @@ linux_sandbox() {
 }
 
 main() {
+  if [ "$(uname -s)" = Darwin ]; then apps=Applications; else apps="your app menu"; fi
   check_tools
   get_source
   linux_sandbox
@@ -105,12 +106,12 @@ main() {
   say "Building crackedcode. The first build takes a while."
   npm run desktop:install </dev/null
   if [ "${CRACKEDCODE_NO_START:-}" = 1 ]; then
-    say "Installed crackedcode $release. Start it with: cd \"$dir\" && npm run desktop"
+    say "Installed crackedcode $release. Open it from $apps."
     return
   fi
   say "Starting crackedcode"
   npm run desktop </dev/null
-  say "Installed crackedcode $release. Start it again later with: cd \"$dir\" && npm run desktop"
+  say "Installed crackedcode $release. Next time, open it from $apps."
 }
 
 main "$@"

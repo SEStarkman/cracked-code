@@ -15,15 +15,15 @@ import {
   libraryJobs,
   libraryInstall,
   libraryPause,
-  libraryPauseAll,
+  libraryDelete,
 } from "./model-library.mjs";
-import { mediaRuntimePause, stopMediaRuntime } from "./media-runtime.mjs";
+import { stopMediaRuntime } from "./media-runtime.mjs";
 import {
   nativeMediaDownloads,
   nativeMediaSelect,
   nativeMediaInstall,
   nativeMediaPause,
-  nativeCatalog,
+  nativeMediaDelete,
   nativeMediaList,
   nativeMediaCharacter,
   nativeMediaGenerate,
@@ -53,7 +53,7 @@ import {
   stopModel,
   modelStatus,
   downloads,
-  cancelDownloads,
+  deleteModel,
 } from "./models.mjs";
 import {
   runAgent,
@@ -186,7 +186,7 @@ export function createServer() {
               task: u.searchParams.get("task") || "coding",
               query: u.searchParams.get("q") || "",
               format: u.searchParams.get("format") || "all",
-              sort: u.searchParams.get("sort") || "latest",
+              sort: u.searchParams.get("sort") || "popular",
               fresh: u.searchParams.get("fresh") === "1",
               fit: u.searchParams.get("fit") || "all",
               limit: Number(u.searchParams.get("limit") || 24),
@@ -230,6 +230,20 @@ export function createServer() {
           libraryPause((await body(req)).id);
           return json(res, 200, {});
         }
+        if (route === "/api/model-library/delete" && method === "POST") {
+          const b = await body(req);
+          const remove = {
+            model: deleteModel,
+            files: libraryDelete,
+            media: nativeMediaDelete,
+          }[b.kind];
+          if (!remove) throw Error("Unknown model type");
+          if (b.kind === "model" && (currentRun || checkingModel))
+            throw Error("Stop the current response before deleting a model.");
+          await remove(b.id);
+          json(res, 200, {});
+          return;
+        }
         if (route === "/api/models/check" && method === "POST") {
           const b = await body(req);
           if (currentRun)
@@ -253,15 +267,7 @@ export function createServer() {
             throw new Error(
               "Stop the current response before changing network mode",
             );
-          if (typeof b.offline === "boolean") {
-            state.offline = b.offline;
-            if (b.offline) {
-              cancelDownloads();
-              libraryPauseAll();
-              mediaRuntimePause();
-              for (const pack of nativeCatalog) nativeMediaPause(pack.id);
-            }
-          }
+          if (typeof b.offline === "boolean") state.offline = b.offline;
           persist();
           json(res, 200, publicState());
           return;

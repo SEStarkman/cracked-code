@@ -40,7 +40,6 @@ export function qualifiedRelease(value) {
 export function createReleaseChecker({
   currentVersion,
   state,
-  offline,
   enabled = () => true,
   notify,
   log = () => {},
@@ -73,7 +72,6 @@ export function createReleaseChecker({
     if (stopped) return;
     pending = (async () => {
       try {
-        if (await offline()) return manual ? ["offline"] : undefined;
         if (
           !manual &&
           (!enabled() ||
@@ -123,11 +121,9 @@ export function createReleaseChecker({
           clearTimeout(timeout);
           controller = undefined;
         }
-        if (stopped || (await offline())) return;
+        if (stopped) return;
         if (compareVersions(value.version, currentVersion) <= 0)
           return manual ? ["current"] : undefined;
-        if (!manual && state.get("releaseNotified") === value.version) return;
-        await state.update("releaseNotified", value.version);
         return ["available", value];
       } catch (e) {
         if (stopped) return;

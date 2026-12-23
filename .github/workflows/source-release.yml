@@ -9,7 +9,9 @@ on:
         "workbench/source.json",
         "workbench/assets.json",
         "workbench/source-probe.cjs",
+        "workbench/icon.*",
         "scripts/source-*.mjs",
+        "scripts/app-launcher.mjs",
         "scripts/node-support.mjs",
         "scripts/workbench-manifest.mjs",
         "scripts/native-build-needed.mjs",
@@ -85,6 +87,14 @@ jobs:
           node-version: 26.13.1
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libx11-dev libxkbfile-dev libkrb5-dev libsecret-1-dev libarchive-tools xvfb
+      # Compiling the unchanged editor is nearly all of the build time.
+      - id: editor
+        shell: bash
+        run: node scripts/source-workbench.mjs >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: editor-cache
+          key: ${{ steps.editor.outputs.key }}
       - name: Install the verified Electron sandbox helper on Ubuntu
         if: runner.os == 'Linux'
         run: sudo sh scripts/install-linux-sandbox.sh
@@ -93,11 +103,13 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CRACKEDCODE_QUALIFY_CODING: "1"
+          CRACKEDCODE_EDITOR_CACHE: ${{ github.workspace }}/editor-cache
       - if: runner.os != 'Linux'
         run: npm run desktop:install
         env:
           GITHUB_TOKEN: ${{ github.token }}
           CRACKEDCODE_QUALIFY_CODING: "1"
+          CRACKEDCODE_EDITOR_CACHE: ${{ github.workspace }}/editor-cache
   publish:
     needs: [version, native]
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.version.outputs.release == 'true'

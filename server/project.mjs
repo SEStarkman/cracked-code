@@ -344,6 +344,14 @@ export async function warmWorkspace(workspace) {
   if (!watchers.has(root) && ["darwin", "win32"].includes(process.platform)) {
     const data = path.relative(root, dataDir);
     const entry = { generation: 0, timer: null, watcher: null };
+    const refresh = (delay, before) => {
+      clearTimeout(entry.timer);
+      entry.timer = setTimeout(() => {
+        before?.();
+        indexProject(root).catch(() => {});
+      }, delay);
+      entry.timer.unref?.();
+    };
     try {
       entry.watcher = watch(root, { recursive: true }, (_, name) => {
         name = String(name || "");
@@ -352,17 +360,14 @@ export async function warmWorkspace(workspace) {
           (data && !data.startsWith("..") && name.startsWith(data))
         )
           return;
+        refresh(2000);
         entry.generation++;
-        clearTimeout(entry.timer);
-        entry.timer = setTimeout(
-          () => indexProject(root).catch(() => {}),
-          2000,
-        );
-        entry.timer.unref?.();
       });
       entry.watcher.unref?.();
       entry.watcher.on("error", () => stopWatching(root));
       watchers.set(root, entry);
+      // macOS can drop changes made while the watcher is still starting.
+      refresh(1000, () => entry.generation++);
       for (const other of [...watchers.keys()].slice(0, -3))
         stopWatching(other);
     } catch {}

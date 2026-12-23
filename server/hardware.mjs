@@ -30,7 +30,7 @@ export function assessHardware(
     : memoryGB < 8
       ? "Requires at least 8 GB RAM"
       : requiredGB > budgetGB
-        ? `Needs approximately ${requiredGB} GB model memory; ${budgetGB.toFixed(1)} GB budget after reserving system memory`
+        ? `Needs about ${requiredGB} GB of memory. This computer can spare about ${Math.floor(budgetGB)} GB.`
         : null;
   return {
     compatible: !reason,

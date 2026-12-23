@@ -103,8 +103,22 @@ test("one-click setup resolves a pinned conversion of the same model and only in
     filename: "1.gguf",
     projector: undefined,
   });
-  memoryGB = 0;
+  // A size chosen in the list is used as is, or refused; never swapped.
   plan = null;
+  const chosen = { repo: candidate, revision: rev };
+  await setupRepository({ ...chosen, filename: "1.gguf" });
+  assert.equal(plan.filename, "1.gguf");
+  plan = null;
+  await assert.rejects(
+    setupRepository({ ...chosen, filename: "32.gguf" }),
+    /Insufficient memory/,
+  );
+  await assert.rejects(
+    setupRepository({ ...chosen, filename: "2.gguf" }),
+    /listed sizes/,
+  );
+  assert.equal(plan, null);
+  memoryGB = 0;
   await assert.rejects(setupRepository({ repo }), /Insufficient memory/);
   assert.equal(plan, null);
 });

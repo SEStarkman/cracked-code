@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { spawn } from "node:child_process";
-import { dataDir, state } from "./state.mjs";
+import { dataDir } from "./state.mjs";
 import { verifiedDownload } from "./downloads.mjs";
 export const mlxManifest = JSON.parse(
   await fs.readFile(new URL("./mlx-runtime.json", import.meta.url), "utf8"),
@@ -51,10 +51,6 @@ export async function ensureMLX() {
   )
     return mlxPython;
   if (setup) return setup;
-  if (state.offline)
-    throw Error(
-      "Connect once to install MLX tools, then local models work offline.",
-    );
   stage = {
     status: "downloading",
     stage: "Downloading MLX tools",
@@ -97,7 +93,6 @@ export async function ensureMLX() {
       try {
         let received = 0;
         for (const a of [mlxManifest.python, ...mlxManifest.packages]) {
-          if (state.offline) controller.abort();
           controller.signal.throwIfAborted();
           const file = path.join(mlxRoot, "downloads", a.filename);
           await verifiedDownload(a, file, {
@@ -106,7 +101,6 @@ export async function ensureMLX() {
               AbortSignal.timeout(30 * 60 * 1000),
             ]),
             onProgress: (n) => {
-              if (state.offline) controller.abort();
               stage.received = received + n;
             },
           });

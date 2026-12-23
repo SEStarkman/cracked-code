@@ -7,7 +7,6 @@ import crypto from "node:crypto";
 import os from "node:os";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { state } from "./state.mjs";
 import { verifiedDownload } from "./downloads.mjs";
 import { readJSON as read, writeJSON as write } from "./json-file.mjs";
 import { nativeRoot, nativeLock } from "./native-media.mjs";
@@ -157,7 +156,6 @@ export async function stopMediaRuntime() {
   if (setup) await setup.promise;
 }
 export async function installMediaRuntime() {
-  if (state.offline) throw Error("Downloads are disabled in offline mode");
   if (!compatible())
     throw Error(
       "Media tools require Apple silicon, macOS 26, and an estimated 64 GB memory",

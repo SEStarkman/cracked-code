@@ -1,7 +1,9 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
-import { workbenchManifest } from "./workbench-manifest.mjs";
+import { defaultsManifest, workbenchManifest } from "./workbench-manifest.mjs";
 import { installSourceAssets } from "./source-assets.mjs";
 import { run, npmCli, binary } from "./source-paths.mjs";
 import { nodeProblem } from "./node-support.mjs";
@@ -303,6 +305,39 @@ export const brandPatches = {
   ],
 };
 
+// First launch reads these before any extension has contributed its defaults, so
+// without them a new user can be asked to sign in to GitHub Copilot.
+export const defaultPatches = {
+  [contribDir + "welcomeGettingStarted/browser/gettingStarted.contribution.ts"]:
+    [
+      [
+        "default: true,\n\t\t\ttags: ['experimental'],\n\t\t\tdescription: localize('workbench.welcomePage.experimentalOnboarding'",
+        "default: false,\n\t\t\ttags: ['experimental'],\n\t\t\tdescription: localize('workbench.welcomePage.experimentalOnboarding'",
+      ],
+      ["'default': 'welcomePage'", "'default': 'none'"],
+    ],
+  // Turning this off after launch makes the editor ask for a restart.
+  [vsDir + "workbench/services/assignment/common/assignmentService.ts"]: [
+    [
+      "from a Microsoft online service.\"),\n\t\t\t'default': true,",
+      "from a Microsoft online service.\"),\n\t\t\t'default': false,",
+    ],
+  ],
+  // The agent needs a trusted folder, so ask the first time one is opened.
+  [contribDir + "workspace/browser/workspace.contribution.ts"]: [
+    [
+      "[WORKSPACE_TRUST_STARTUP_PROMPT]: {\n\t\t\t\ttype: 'string',\n\t\t\t\tdefault: 'never',",
+      "[WORKSPACE_TRUST_STARTUP_PROMPT]: {\n\t\t\t\ttype: 'string',\n\t\t\t\tdefault: 'once',",
+    ],
+  ],
+  [contribDir + "chat/browser/chat.shared.contribution.ts"]: [
+    [
+      'including chat and inline suggestions."),\n\t\t\tdefault: false,',
+      'including chat and inline suggestions."),\n\t\t\tdefault: true,',
+    ],
+  ],
+};
+
 export async function brandEditor(src, patches = brandPatches) {
   for (const [file, edits] of Object.entries(patches)) {
     const target = path.join(src, file);
@@ -355,6 +390,7 @@ export async function configureEditor(src) {
   keymap.label = BRAND;
   await fs.writeFile(file, JSON.stringify(product, null, 2));
   await brandEditor(src);
+  await brandEditor(src, defaultPatches);
   // The public Code - OSS configuration omits the Copilot extension. Its upstream
   // packaging task unconditionally prepares a shim for that absent extension.
   const tasks = path.join(src, "build/gulpfile.vscode.ts");
@@ -401,10 +437,12 @@ export async function configureEditor(src) {
     dirs = dirs.replace(line, "");
   }
   await fs.writeFile(dirsFile, dirs);
-  await fs.copyFile(
-    "workbench/icon.icns",
-    path.join(src, "resources/darwin/code.icns"),
-  );
+  for (const [icon, target] of [
+    ["icon.icns", "resources/darwin/code.icns"],
+    ["icon.ico", "resources/win32/code.ico"],
+    ["icon.png", "resources/linux/code.png"],
+  ])
+    await fs.copyFile(path.join("workbench", icon), path.join(src, target));
 }
 
 async function configureWindowsSdk() {
@@ -440,6 +478,25 @@ async function configureWindowsSdk() {
   );
 }
 
+// Everything the editor compile depends on. The crackedcode extension and the
+// model runtimes are added afterwards, so changing them reuses the compile.
+export async function editorKey(root) {
+  const { commit } = JSON.parse(
+    await fs.readFile(path.join(root, "workbench/source.json"), "utf8"),
+  );
+  const hash = createHash("sha256");
+  for (const file of [
+    "scripts/source-workbench.mjs",
+    "scripts/node-support.mjs",
+    "workbench/icon.icns",
+    "workbench/icon.ico",
+    "workbench/icon.png",
+    ".node-version",
+  ])
+    hash.update(await fs.readFile(path.join(root, file)));
+  return `editor-${process.platform}-${process.arch}-${commit.slice(0, 12)}-${hash.digest("hex").slice(0, 16)}`;
+}
+
 export async function buildWorkbench(root, work) {
   const config = JSON.parse(
     await fs.readFile(path.join(root, "workbench/source.json"), "utf8"),
@@ -449,12 +506,29 @@ export async function buildWorkbench(root, work) {
     throw Error("Unsupported desktop target: " + target);
   const problem = nodeProblem();
   if (problem) throw Error(problem);
+  // CI keeps the compiled editor between releases. User installs always compile.
+  const cache = process.env.CRACKEDCODE_EDITOR_CACHE;
+  const output = "VSCode-" + target;
+  if (
+    cache &&
+    (await fs.access(path.join(cache, output)).then(
+      () => true,
+      () => false,
+    ))
+  ) {
+    console.log("Using the cached editor compile");
+    await fs.cp(cache, work, { recursive: true, verbatimSymlinks: true });
+    return finishWorkbench(root, work, config);
+  }
   if (process.platform === "win32") await configureWindowsSdk();
   const npm = await npmCli();
   const src = path.join(work, "vscode");
   await run("git", [
     "-c",
     "core.autocrlf=false",
+    // The source patches match across lines, so Windows needs LF too.
+    "-c",
+    "core.eol=lf",
     "clone",
     "--quiet",
     "--depth=1",
@@ -487,6 +561,18 @@ export async function buildWorkbench(root, work) {
   await run(process.execPath, [npm, "run", "gulp", "vscode-" + target], {
     cwd: src,
   });
+  if (cache) {
+    await fs.cp(path.join(work, output), path.join(cache, output), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+    // Linux reads the pinned Electron version from here.
+    await fs.mkdir(path.join(cache, "vscode"), { recursive: true });
+    await fs.copyFile(
+      path.join(src, ".npmrc"),
+      path.join(cache, "vscode/.npmrc"),
+    );
+  }
   return finishWorkbench(root, work, config);
 }
 
@@ -553,6 +639,12 @@ export async function finishWorkbench(root, work, config) {
   }
   const ext = path.join(resources, "app/extensions/crackedcode-local");
   await fs.mkdir(ext, { recursive: true });
+  const defaults = path.join(resources, "app/extensions/crackedcode-defaults");
+  await fs.mkdir(defaults, { recursive: true });
+  await fs.writeFile(
+    path.join(defaults, "package.json"),
+    JSON.stringify(await defaultsManifest(root), null, 2),
+  );
   const manifest = await workbenchManifest(root);
   for (const name of [
     "bridge.js",
@@ -604,7 +696,11 @@ export async function finishWorkbench(root, work, config) {
     await fs.copyFile(path.join(root, name), path.join(ext, name));
   const scripts = path.join(ext, "source-tools");
   await fs.mkdir(scripts, { recursive: true });
-  for (const name of ["source-paths.mjs", "source-update.mjs"])
+  for (const name of [
+    "source-paths.mjs",
+    "source-update.mjs",
+    "app-launcher.mjs",
+  ])
     await fs.copyFile(
       path.join(root, "scripts", name),
       path.join(scripts, name),
@@ -616,3 +712,6 @@ export async function finishWorkbench(root, work, config) {
   }
   return { dir, ext };
 }
+
+if (process.argv[1] === fileURLToPath(import.meta.url))
+  console.log("key=" + (await editorKey(process.cwd())));

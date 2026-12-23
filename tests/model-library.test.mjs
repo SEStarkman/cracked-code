@@ -4,7 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 const root = await fs.mkdtemp(path.join(os.tmpdir(), "crackedcode-library-")),
-  state = { offline: false };
+  state = { offline: true };
 await test("library manifest planning and cached discovery", async (t) => {
   t.mock.module("../server/state.mjs", { namedExports: { state } });
   t.mock.module("../server/models.mjs", {
@@ -45,10 +45,12 @@ await test("library manifest planning and cached discovery", async (t) => {
       ]),
     /verified hashes/,
   );
-  let calls = 0;
+  let calls = 0,
+    connected = true;
   const old = globalThis.fetch;
   globalThis.fetch = async (url) => {
     calls++;
+    if (!connected) throw Error("Could not reach Hugging Face");
     if (String(url).includes("/revision/"))
       return new Response(
         JSON.stringify({
@@ -77,17 +79,22 @@ await test("library manifest planning and cached discovery", async (t) => {
     );
   };
   try {
-    const r = await librarySearch({ format: "GGUF", source: "all" });
+    // The agent's Web switch is off here; model search must still work.
+    const search = { format: "GGUF", source: "all", sort: "latest" };
+    const r = await librarySearch(search);
     assert.equal(r.entries[0].repo, "org/new");
-    state.offline = true;
-    const cached = await librarySearch({ format: "GGUF", source: "all" });
-    assert.equal(cached.cached, true);
+    assert.equal(r.cached, false);
+    connected = false;
+    await librarySearch(search);
     assert.equal(calls, 1);
+    const cached = await librarySearch({ ...search, fresh: true });
+    assert.equal(cached.cached, true);
+    assert.equal(cached.entries[0].repo, "org/new");
     await assert.rejects(
       librarySearch({ query: "not-cached", source: "all" }),
-      /No saved/,
+      /Could not reach Hugging Face/,
     );
-    state.offline = false;
+    connected = true;
     const plan = await libraryPlan({
       repo: "org/audio",
       revision: rev,

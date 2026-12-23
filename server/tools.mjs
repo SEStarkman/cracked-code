@@ -99,7 +99,9 @@ export async function fetchDocument(url) {
     try {
       return { ...JSON.parse(await fs.readFile(cache, "utf8")), cached: true };
     } catch {
-      throw new Error("Document is not cached for offline use");
+      throw new Error(
+        "Web access is off and this page was not saved earlier. Ask the user to turn on Web.",
+      );
     }
   }
   let u = await safeURL(url);
@@ -139,7 +141,8 @@ export async function fetchDocument(url) {
   return result;
 }
 export async function searchWeb(query) {
-  if (state.offline) throw new Error("Web search is disabled in offline mode");
+  if (state.offline)
+    throw new Error("Web access is off. Ask the user to turn on Web.");
   if (typeof query !== "string" || !query.trim() || query.length > 1000)
     throw new Error("Enter a search query under 1,000 characters");
   try {
@@ -204,7 +207,7 @@ export async function browsePage(url, emit) {
   );
   await safeURL(url, { local });
   if (state.offline && !local)
-    throw new Error("External browsing is disabled in offline mode");
+    throw new Error("Web access is off. Ask the user to turn on Web.");
   const { chromium } = await import("playwright");
   let browser;
   try {
@@ -336,7 +339,7 @@ export function definitions(
     }),
     def(
       "read_document",
-      "Read documentation at a URL. Include a #fragment to read a specific section of a long manual. Offline: returns only previously cached pages.",
+      "Read documentation at a URL. Include a #fragment to read a specific section of a long manual. With web access off: returns only previously cached pages.",
       { url: str },
     ),
   ];
@@ -345,7 +348,7 @@ export function definitions(
   tools.push(
     def(
       "browse_page",
-      "Open a website in an isolated browser. Returns text, links, errors and a screenshot. In offline mode only localhost is available.",
+      "Open a website in an isolated browser. Returns text, links, errors and a screenshot. With web access off, only localhost is available.",
       { url: str },
     ),
   );
@@ -531,6 +534,11 @@ export async function commandRun(
         output: output || "(no output)",
         timedOut,
         cancelled: signal.aborted,
+        ...(offline && code !== 0
+          ? {
+              note: "Web access is off, so this command had no internet. If it needed a download, ask the user to turn on Web.",
+            }
+          : {}),
       });
     });
   });

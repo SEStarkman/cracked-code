@@ -743,7 +743,12 @@ function CodingWorkspace() {
         if (v.type === "proposal") {
           setReview(v.proposal);
           setEditorOpen(true);
-          if (!workbenchMode) setPanel("changes");
+          if (workbenchMode)
+            window.crackedcodeWorkbench!.post({
+              command: "review",
+              id: v.proposal.id,
+            });
+          else setPanel("changes");
         }
         if (v.type === "terminal") {
           setTerminal((t) => (t + v.text).slice(-30000));
@@ -973,6 +978,17 @@ function CodingWorkspace() {
       if (m.command === "new-chat") startChat();
       if (m.command === "open-session") openChat(m.id);
       if (m.command === "models") openLibrary();
+      if (m.command === "approvals") setApprovalsOpen(true);
+      if (m.command === "session-renamed")
+        setChat((c) => (c && c.id === m.id ? { ...c, title: m.title } : c));
+      if (m.command === "session-deleted" && chat?.id === m.id) {
+        setChat(null);
+        setActivities([]);
+        setReview(null);
+        setStatus("");
+        localStorage.removeItem("crackedcode.lastSession");
+      }
+      if (m.command === "models-changed") refreshModels();
       if (m.command === "close-models") setLibrary(false);
       if (m.command === "model-loading") setLoadingModel(m.id || "");
       if (m.command === "select-model") {
@@ -1182,34 +1198,44 @@ function CodingWorkspace() {
               </div>
               <h1>New chat</h1>
               <div className="starter-actions">
-                <button
-                  onClick={() => {
-                    setPrompt(
-                      "Explore this project and explain its structure.",
-                    );
-                    textarea.current?.focus();
-                  }}
-                >
-                  <FolderOpen size={14} />
-                  Explore project
-                  <ArrowUpRight size={12} />
-                </button>
-                <button
-                  onClick={() => {
-                    setPrompt(
-                      activeFile
-                        ? "Review " +
-                            activeFile +
-                            " for bugs and suggest improvements."
-                        : "Inspect this project and identify one concrete issue worth fixing.",
-                    );
-                    textarea.current?.focus();
-                  }}
-                >
-                  <Search size={14} />
-                  Review code
-                  <ArrowUpRight size={12} />
-                </button>
+                {window.crackedcodeNoFolder ? (
+                  <button onClick={chooseFolder}>
+                    <FolderOpen size={14} />
+                    Open folder
+                    <ArrowUpRight size={12} />
+                  </button>
+                ) : (
+                  <>
+                    <button
+                      onClick={() => {
+                        setPrompt(
+                          "Explore this project and explain its structure.",
+                        );
+                        textarea.current?.focus();
+                      }}
+                    >
+                      <FolderOpen size={14} />
+                      Explore project
+                      <ArrowUpRight size={12} />
+                    </button>
+                    <button
+                      onClick={() => {
+                        setPrompt(
+                          activeFile
+                            ? "Review " +
+                                activeFile +
+                                " for bugs and suggest improvements."
+                            : "Inspect this project and identify one concrete issue worth fixing.",
+                        );
+                        textarea.current?.focus();
+                      }}
+                    >
+                      <Search size={14} />
+                      Review code
+                      <ArrowUpRight size={12} />
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           ) : (
@@ -1499,7 +1525,9 @@ function CodingWorkspace() {
                       <span
                         className={
                           "model-dot " +
-                          (activeModel === selectedModel ? "loaded" : "")
+                          (activeModel && activeModel === selectedModel
+                            ? "loaded"
+                            : "")
                         }
                       />
                     )}
@@ -1517,7 +1545,9 @@ function CodingWorkspace() {
                           onChange={(e) => setModelFilter(e.target.value)}
                         />
                       </label>
-                      <div className="picker-caption">Downloaded</div>
+                      <div className="picker-caption">
+                        {models.length ? "Downloaded" : "No models downloaded"}
+                      </div>
                       <div className="picker-models">
                         {models
                           .filter((m) =>
@@ -1568,17 +1598,18 @@ function CodingWorkspace() {
                   className={
                     "network-button " + (boot?.offline ? "offline" : "")
                   }
+                  aria-pressed={!boot?.offline}
                   type="button"
                   title={
                     boot?.offline
-                      ? "Enable web tools"
-                      : "Switch to offline mode"
+                      ? "Let the agent use the internet"
+                      : "Stop the agent from using the internet"
                   }
                   onClick={toggleOffline}
                   disabled={busy}
                 >
                   {boot?.offline ? <WifiOff size={13} /> : <Globe size={13} />}
-                  <span>{boot?.offline ? "Offline" : "Web"}</span>
+                  <span>{boot?.offline ? "Web off" : "Web on"}</span>
                 </button>
                 {busy ? (
                   <button
@@ -1613,9 +1644,9 @@ function CodingWorkspace() {
                     ? "Installing MLX tools"
                     : "Loading model"
                 : activeModel === selectedModel && activeModel
-                  ? "Local model connected"
+                  ? "Model ready"
                   : chosen
-                    ? "Local inference"
+                    ? "Loads when you send"
                     : "Choose a local model"}
             </span>
             <span>

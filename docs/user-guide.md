@@ -2,7 +2,7 @@
 
 ## Open a project
 
-Use **File → Open Folder**, then trust only projects you intend to work with. Editor tabs, split panes, search, Git, terminal, debugging and shortcuts come from Code - OSS. Compatible extensions can be installed from Open VSX or a VSIX; proprietary Microsoft/Cursor services are not included.
+Use **File → Open Folder**, then trust only projects you intend to work with. The agent stays off until you do; to change your answer, choose **Restricted Mode** in the status bar. Editor tabs, split panes, search, Git, terminal, debugging and shortcuts come from Code - OSS. Compatible extensions can be installed from Open VSX or a VSIX; proprietary Microsoft/Cursor services are not included.
 
 | Shortcut on macOS | Action                         |
 | ----------------- | ------------------------------ |
@@ -21,13 +21,13 @@ Customize bindings in Keyboard Shortcuts. Cmd+C in the agent copies selected tex
 
 ## Choose models
 
-Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Choose **Set up model** to install compatible weights, companion files and any managed runtime the model needs. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
+Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Popular models that should run on this computer come first; larger ones follow under **Won’t run on this computer**. Choose **Download** to install the model, companion files and any managed runtime it needs. The size menu starts on the recommended 4–8-bit file; larger sizes are available when they fit, and the rest say why they don’t. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
 
-- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Open Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in your file manager.
-- **Discover** lets you find models, inspect requirements and start setup. **Repository files** saves an individual file or the whole repository, including for families that have no local engine. For gated or private repositories, connect a Hugging Face account with read access.
-- **Transfers** shows downloads in progress and anything paused or waiting for a retry. When a transfer finishes, find the result in **My models**.
+- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Use in Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in your file manager. **Delete** removes models crackedcode downloaded; models from other apps are never deleted.
+- **Discover** lets you find models, inspect requirements and start setup. **All files** saves an individual file or the whole repository, including for families that have no local engine. For gated or private repositories, connect a Hugging Face account with read access.
+- **Downloads** shows downloads in progress and anything paused or waiting for a retry. When a download finishes, find the result in **My models**.
 
-GGUF uses the bundled llama.cpp runtime. Supported MLX text/vision models use a separate managed runtime installed when needed. Sharded weights need every shard; multimodal GGUF models can also need a matching vision projector. Supported architectures and checkpoint layouts are checked independently of memory.
+GGUF uses the bundled llama.cpp runtime. Supported MLX text/vision models use a separate managed runtime installed when needed. Sharded weights need every shard; multimodal GGUF models can also need a matching image support file. Supported architectures and checkpoint layouts are checked independently of memory.
 
 **View requirements** distinguishes CPU/OS limits, memory after reserving macOS and the loaded coding model, required additional disk space, runtime packages and model companions. Missing managed packages can be repaired. A missing engine integration or unsupported GPU format cannot be fixed by installing arbitrary Python packages; the app offers a supported alternative where available.
 
@@ -37,11 +37,11 @@ Memory flags are estimates. Actual loading/inference verifies operation, and nei
 
 ## Work with the agent
 
-The agent can find project context, read files, propose edits and request command/test execution. Review a proposal in the native diff before applying it. Commands require approval. Unsaved editor buffers, stale files and excluded/canonical symlink paths protect against conflicting or out-of-scope writes.
+The agent can find project context, read files, propose edits and request command/test execution. Each proposal opens in the native diff; review it before applying it. Commands require approval. **crackedcode: Command Approvals** in the command palette or the Agent **…** menu lists the commands you always allow and lets you revoke them. Unsaved editor buffers, stale files and excluded/canonical symlink paths protect against conflicting or out-of-scope writes.
 
 Tasks retain plans, observations, checks and checkpoints. The test/fix loop records actual command outcomes; a model’s final reply cannot turn a failed check into a pass. Productive runs can continue beyond a short fixed step budget. Repeated lack of new observations triggers recovery and a clear stop; an emergency ceiling remains separate from loop detection.
 
-Tool activity is grouped with its originating chat turn and can be collapsed. Saved history remains distinct from the bounded context sent to the model. Context management preserves complete tool/result groups and compacts older context without deleting stored messages.
+Right-click a chat in the **Chats** view to rename or delete it. Tool activity is grouped with its originating chat turn and can be collapsed. Saved history remains distinct from the bounded context sent to the model. Context management preserves complete tool/result groups and compacts older context without deleting stored messages.
 
 After an interruption, **Resume task** uses saved evidence and current files. Pending approvals are not replayed automatically. **Rollback task** restores reviewed file edits to their recorded baseline, refuses conflicts and unsaved-buffer overwrites, and supports resuming an interrupted rollback. It does not undo arbitrary terminal commands or unrelated changes.
 
@@ -61,7 +61,7 @@ Media tools currently require Apple silicon and macOS 26+. Resource needs vary s
 
 Models do not browse or run tools on their own. The app supplies mediated search, document reads and browser inspection, then passes the resulting content or supported vision inputs to the model. External pages are data, not authority to change tool permissions.
 
-The agent browser uses an isolated profile rather than your signed-in browser. Online tools contact external services; downloads contact their public hosts. Offline mode blocks external tools/downloads while allowing cached documentation and localhost previews. Inference can run offline after setup. No crackedcode chat cloud sync is provided.
+The agent browser uses an isolated profile rather than your signed-in browser. Online tools contact external services; downloads contact their public hosts. The agent’s internet access is off in new workspaces; the **Web** button by the message box turns it on. While it is off, the agent can still read cached documentation and localhost previews. The button does not affect model search, downloads or update checks, which run only when you use them, apart from the daily update check (**crackedcode: Check For Updates** in Settings). Inference can run offline after setup. No crackedcode chat cloud sync is provided.
 
 ## Storage and recovery
 

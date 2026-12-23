@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const buildFiles =
-  /^(\.node-version|workbench\/(source\.json|assets\.json|source-probe\.cjs)|scripts\/(source-[^/]+|node-support|workbench-manifest)\.mjs|\.github\/workflows\/source-release\.yml)$/;
+  /^(\.node-version|workbench\/(source\.json|assets\.json|source-probe\.cjs|icon\.[^/]+)|scripts\/(source-[^/]+|app-launcher|node-support|workbench-manifest)\.mjs|\.github\/workflows\/source-release\.yml)$/;
 
 const withoutVersions = (text) => {
   const data = JSON.parse(text);

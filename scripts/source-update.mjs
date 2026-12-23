@@ -11,6 +11,7 @@ import {
   binary,
   profileArgs,
 } from "./source-paths.mjs";
+import { placeMacApp } from "./app-launcher.mjs";
 
 const [mode, value, argument] = process.argv.slice(2);
 const root = installRoot();
@@ -50,7 +51,14 @@ if (mode === "--restart") {
         (!name.startsWith("VSCODE_") || inheritedPaths.has(name)),
     ),
   );
-  const child = spawn(binary(installed.dir), args, {
+  // The editor has quit, so its copy in Applications can be replaced now.
+  const placed = await placeMacApp(installed.dir, root, {
+    wait: 20000,
+  }).catch(() => null);
+  const program = placed
+    ? path.join(placed, "Contents/MacOS/crackedcode")
+    : binary(installed.dir);
+  const child = spawn(program, args, {
     env,
     stdio: "ignore",
     detached: true,

@@ -7,8 +7,9 @@ export const safeModelFile = (n) =>
   n.split("/").every((p) => p && p !== "." && p !== "..");
 // Speculative-decoding helpers ship beside the real weights; they are not the model.
 export const draftArchitectures = new Set(["dflash", "eagle3"]);
+// A model with MTP inside its name is a full model; an mtp- file is a helper.
 export const draftWeight = (n) =>
-  /(^|[-_./])(draft|dflash|dspark|eagle3?)([-_.]|$)/i.test(n);
+  /(^|[-_./])(draft|dflash|dspark|eagle3?)([-_.]|$)|(^|\/)mtp[-_/]/i.test(n);
 // The first file of each complete GGUF weight set, excluding helpers.
 export const ggufWeight = (n) =>
   /\.gguf$/i.test(n) &&

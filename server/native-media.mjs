@@ -38,7 +38,6 @@ import {
   saveAsset,
   removeAsset,
 } from "./media.mjs";
-import { state } from "./state.mjs";
 import { verifiedDownload } from "./downloads.mjs";
 import { readJSON as read, writeJSON as write } from "./json-file.mjs";
 export const nativeCatalog = JSON.parse(
@@ -276,8 +275,6 @@ export async function nativeMediaInstall(packId) {
   await syncMediaPacks();
   const p = nativeCatalog.find((p) => p.id === packId);
   if (!p) throw Error("Unknown media model");
-  if (state.offline)
-    throw Error("Model downloads are disabled in offline mode");
   if (!supported())
     throw Error(
       "The bundled native media engine requires Apple silicon and macOS 26 or later",
@@ -393,6 +390,33 @@ export function nativeMediaPause(packId) {
       .then((t) => t.mediaRuntimePause())
       .catch(() => {});
   return { paused: true };
+}
+// Removes a downloaded pack, or a paused download. Files another pack shares
+// are hard links, so the other pack keeps its copy.
+export async function nativeMediaDelete(packId) {
+  await syncMediaPacks();
+  const index = nativeCatalog.findIndex((p) => p.id === packId);
+  if (index < 0) throw Error("Unknown media model");
+  if (active) throw Error("Wait for the current generation to finish.");
+  if (downloads.has(packId))
+    throw Error("Pause this download before deleting it.");
+  const release = await lock("download-" + packId);
+  try {
+    await fs.rm(path.join(root, "models", packId), {
+      recursive: true,
+      force: true,
+    });
+    await fs.rm(path.join(root, "downloads", packId + ".json"), {
+      force: true,
+    });
+    const added = path.join(root, "library/installed", packId + ".json");
+    if (await fs.stat(added).catch(() => null)) {
+      await fs.rm(added);
+      nativeCatalog.splice(index, 1);
+    }
+  } finally {
+    await release();
+  }
 }
 export async function stopNativeMedia() {
   for (const d of downloads.values()) d.controller.abort();

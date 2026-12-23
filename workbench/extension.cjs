@@ -31,6 +31,7 @@ class History {
   getTreeItem(s) {
     const item = new vscode.TreeItem(s.title);
     item.id = s.id;
+    item.contextValue = "chat";
     item.iconPath = new vscode.ThemeIcon("comment");
     item.description = new Date(s.updatedAt).toLocaleDateString();
     item.tooltip = s.title;
@@ -100,20 +101,28 @@ async function review(id) {
   const p = tools.proposals.get(id);
   if (!p)
     throw new Error("This review expired. Ask the agent for a new proposal.");
-  const modified = vscode.Uri.parse(
-    "crackedcode-proposal:/" +
-      id +
-      "/" +
-      encodeURIComponent(path.basename(p.path)),
-  );
-  const original = vscode.Uri.parse("crackedcode-original:/" + id);
+  const name = id + "/" + encodeURIComponent(path.basename(p.path));
+  const modified = vscode.Uri.parse("crackedcode-proposal:/" + name);
+  const original = vscode.Uri.parse("crackedcode-original:/" + name);
   await vscode.commands.executeCommand(
     "vscode.diff",
     original,
     modified,
     p.path + " — Proposed change",
-    { preview: true },
+    { preview: true, preserveFocus: true },
   );
+}
+// A decided proposal no longer needs its diff.
+async function closeReview(id) {
+  const tabs = vscode.window.tabGroups.all
+    .flatMap((group) => group.tabs)
+    .filter(
+      ({ input }) =>
+        input instanceof vscode.TabInputTextDiff &&
+        input.modified.scheme === "crackedcode-proposal" &&
+        input.modified.path.split("/")[1] === id,
+    );
+  if (tabs.length) await vscode.window.tabGroups.close(tabs, true);
 }
 let previewPanel;
 function openPreview(p) {
@@ -191,7 +200,7 @@ class AgentView {
     const csp = `default-src 'none'; script-src 'nonce-${nonce}' ${view.webview.cspSource}; style-src ${view.webview.cspSource} 'unsafe-inline'; img-src ${view.webview.cspSource} data: blob:; media-src ${view.webview.cspSource} data: blob:; font-src ${view.webview.cspSource} data:; worker-src ${view.webview.cspSource} blob:; connect-src ${view.webview.cspSource};`;
     html = html.replace(
       "<head>",
-      `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><script nonce="${nonce}">window.crackedcodeSection=${JSON.stringify(this.section)};${bridge}</script>`,
+      `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><script nonce="${nonce}">window.crackedcodeSection=${JSON.stringify(this.section)};window.crackedcodeNoFolder=${!vscode.workspace.workspaceFolders?.length};${bridge}</script>`,
     );
     view.webview.html = html;
     view.webview.onDidReceiveMessage(async (m) => {
@@ -315,6 +324,8 @@ class AgentView {
               status: r.status,
               body: text,
             });
+            if (r.ok && m.route === "/api/proposal")
+              await closeReview(JSON.parse(m.body || "{}").id);
             if (r.ok && m.route === "/api/models/load")
               provider.send("select-model", {
                 id: JSON.parse(m.body || "{}").id,
@@ -412,6 +423,25 @@ class AgentView {
                 await backend.modelLibrary.downloadedFolder(m.id),
               ),
             );
+          if (m.command === "library-delete") {
+            const { kind, id, name, size } = m.item || {};
+            const choice = await vscode.window.showWarningMessage(
+              "Delete " + name + "?",
+              {
+                modal: true,
+                detail:
+                  (size > 0
+                    ? "This frees " + (size / 1024 ** 3).toFixed(1) + " GB. "
+                    : "") + "You can download it again later.",
+              },
+              "Delete",
+            );
+            if (choice !== "Delete") return;
+            await post("/api/model-library/delete", { kind, id });
+            modelChanged.fire();
+            provider.send("models-changed");
+            this.send("models-changed");
+          }
           if (m.command === "library-source") {
             if (!backend.hub.validHubRepo(m.repo))
               throw Error("Invalid model repository");
@@ -490,12 +520,48 @@ class AgentView {
   }
 }
 let updating = false;
-async function offerSourceUpdate(release) {
-  const helpers = path.join(context.extensionPath, "source-tools");
+let updateItem;
+const runningVersion = () => context.extension.packageJSON.version;
+async function sourceInstall() {
   const paths = await import(
-    pathToFileURL(path.join(helpers, "source-paths.mjs")).href
+    pathToFileURL(
+      path.join(context.extensionPath, "source-tools", "source-paths.mjs"),
+    ).href
   ).catch(() => null);
-  const installed = await paths?.readInstalled().catch(() => null);
+  return {
+    paths,
+    installed: await paths?.readInstalled().catch(() => null),
+  };
+}
+// Keeps an update in view after its notification has been dismissed.
+async function refreshUpdateItem() {
+  if (!updateItem) return;
+  const newer = (version) => {
+    try {
+      return backend.release.compareVersions(version, runningVersion()) > 0;
+    } catch {
+      return false;
+    }
+  };
+  const { installed } = await sourceInstall();
+  const release = context.globalState.get("availableRelease");
+  const wanted = vscode.workspace
+    .getConfiguration("crackedcode")
+    .get("checkForUpdates", true);
+  if (installed && newer(installed.version)) {
+    updateItem.text = "$(debug-restart) Restart to update";
+    updateItem.tooltip = "crackedcode " + installed.version + " is ready";
+    updateItem.command = "crackedcode.restartToUpdate";
+    updateItem.show();
+  } else if (wanted && newer(release?.version)) {
+    updateItem.text = "$(cloud-download) Update available";
+    updateItem.tooltip = "crackedcode " + release.version;
+    updateItem.command = "crackedcode.showUpdate";
+    updateItem.show();
+  } else updateItem.hide();
+}
+async function offerSourceUpdate(release) {
+  const { installed } = await sourceInstall();
   const staged =
     installed &&
     backend.release.compareVersions(installed.version, release.version) >= 0;
@@ -509,7 +575,10 @@ async function offerSourceUpdate(release) {
     await vscode.env.openExternal(vscode.Uri.parse(release.releasePage));
     return;
   }
-  if (choice !== action || !installed) return;
+  if (choice === action) await updateAndRestart(staged ? null : release);
+}
+// Builds the release when one is given, then restarts into the installed build.
+async function updateAndRestart(release) {
   if (updating) {
     void vscode.window.showInformationMessage(
       "crackedcode is already updating.",
@@ -517,14 +586,19 @@ async function offerSourceUpdate(release) {
     return;
   }
   updating = true;
-
-  const helper = path.join(helpers, "source-update.mjs");
+  const helper = path.join(
+    context.extensionPath,
+    "source-tools",
+    "source-update.mjs",
+  );
   let node;
   const { spawn } = require("node:child_process");
   try {
+    const { paths, installed } = await sourceInstall();
+    if (!installed)
+      throw Error("This copy of crackedcode cannot update itself.");
     node = await paths.usableNode(installed);
-    if (!staged) {
-      if ((await request("/api/bootstrap")).offline) return;
+    if (release) {
       await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
@@ -556,6 +630,7 @@ async function offerSourceUpdate(release) {
           });
         },
       );
+      await refreshUpdateItem();
     }
     const [downloads, media] = await Promise.all([
       backend.modelLibrary.libraryJobs(),
@@ -579,7 +654,7 @@ async function offerSourceUpdate(release) {
     );
     if (agent.currentRun || busy) {
       void vscode.window.showInformationMessage(
-        "Update installed. Restart crackedcode after your active work finishes.",
+        "The update is ready. Click Restart to update when your current work finishes.",
       );
       return;
     }
@@ -719,9 +794,8 @@ async function activate(ctx) {
   );
   backend.release = await load("release-check.mjs");
   const releaseChecker = backend.release.createReleaseChecker({
-    currentVersion: context.extension.packageJSON.version,
+    currentVersion: runningVersion(),
     state: context.globalState,
-    offline: async () => (await request("/api/bootstrap")).offline !== false,
     enabled: () =>
       vscode.workspace
         .getConfiguration("crackedcode")
@@ -729,11 +803,12 @@ async function activate(ctx) {
     log: (message) => output.appendLine(message),
     notify: async (status, release) => {
       if (status === "available") {
+        await context.globalState.update("availableRelease", release);
+        await refreshUpdateItem();
         await offerSourceUpdate(release);
       } else {
         const messages = {
           current: "You’re using the latest published crackedcode version.",
-          offline: "Update checks are unavailable in Offline mode.",
           unsupported: "This system has no supported desktop source target.",
           unavailable: "Could not check for updates. Try again later.",
         };
@@ -746,12 +821,35 @@ async function activate(ctx) {
     vscode.commands.registerCommand("crackedcode.checkForUpdates", () =>
       releaseChecker.check(true),
     ),
+    vscode.commands.registerCommand("crackedcode.restartToUpdate", () =>
+      updateAndRestart(null),
+    ),
+    vscode.commands.registerCommand("crackedcode.showUpdate", async () => {
+      const release = context.globalState.get("availableRelease");
+      if (release) await offerSourceUpdate(release);
+    }),
   );
   // Isolated QA and source-development sessions must not poll the public service.
   if (
     process.env.CRACKEDCODE_ISOLATED !== "1" &&
     context.extensionMode === vscode.ExtensionMode.Production
   ) {
+    updateItem = vscode.window.createStatusBarItem(
+      "crackedcode.update",
+      vscode.StatusBarAlignment.Right,
+      1000,
+    );
+    updateItem.name = "crackedcode update";
+    void refreshUpdateItem();
+    // A build made from a terminal shows up here too.
+    const staged = setInterval(() => void refreshUpdateItem(), 60 * 1000);
+    context.subscriptions.push(
+      updateItem,
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration("crackedcode.checkForUpdates"))
+          void refreshUpdateItem();
+      }),
+    );
     const initial = setTimeout(() => void releaseChecker.check(), 15000);
     const periodic = setInterval(
       () => void releaseChecker.check(),
@@ -761,6 +859,7 @@ async function activate(ctx) {
       dispose() {
         clearTimeout(initial);
         clearInterval(periodic);
+        clearInterval(staged);
       },
     });
   }
@@ -885,6 +984,35 @@ async function activate(ctx) {
     }
   });
   command("crackedcode.review", review);
+  command("crackedcode.approvals", async () => {
+    await provider.focus();
+    provider.send("approvals");
+  });
+  command("crackedcode.renameChat", async (chat) => {
+    const title = await vscode.window.showInputBox({
+      title: "Rename chat",
+      value: chat.title,
+      validateInput: (value) => (value.trim() ? null : "Enter a name"),
+    });
+    if (!title?.trim()) return;
+    const renamed = await request("/api/sessions/" + chat.id, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    });
+    changed.fire();
+    provider.send("session-renamed", { id: chat.id, title: renamed.title });
+  });
+  command("crackedcode.deleteChat", async (chat) => {
+    const choice = await vscode.window.showWarningMessage(
+      "Delete “" + chat.title + "”?",
+      { modal: true, detail: "This can’t be undone." },
+      "Delete",
+    );
+    if (choice !== "Delete") return;
+    await request("/api/sessions/" + chat.id, { method: "DELETE" });
+    changed.fire();
+    provider.send("session-deleted", { id: chat.id });
+  });
   command("crackedcode.addSelection", async () => {
     const ed = vscode.window.activeTextEditor;
     const c = activeContext();
