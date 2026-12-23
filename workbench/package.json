@@ -127,6 +127,23 @@
         "icon": "$(wand)"
       },
       {
+        "command": "crackedcode.approvals",
+        "title": "Command Approvals",
+        "category": "crackedcode",
+        "icon": "$(shield)"
+      },
+      {
+        "command": "crackedcode.renameChat",
+        "title": "Rename Chat…",
+        "category": "crackedcode"
+      },
+      {
+        "command": "crackedcode.deleteChat",
+        "title": "Delete Chat",
+        "category": "crackedcode",
+        "icon": "$(trash)"
+      },
+      {
         "command": "crackedcode.library",
         "title": "Open Model Library",
         "category": "crackedcode",
@@ -201,12 +218,44 @@
           "command": "crackedcode.create",
           "when": "view == crackedcode.agent || view == crackedcode.localModels",
           "group": "navigation@4"
+        },
+        {
+          "command": "crackedcode.approvals",
+          "when": "view == crackedcode.agent",
+          "group": "crackedcode@1"
         }
       ],
       "editor/context": [
         {
           "command": "crackedcode.addSelection",
           "group": "crackedcode"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "crackedcode.deleteChat",
+          "when": "view == crackedcode.history && viewItem == chat",
+          "group": "inline"
+        },
+        {
+          "command": "crackedcode.renameChat",
+          "when": "view == crackedcode.history && viewItem == chat",
+          "group": "chat@1"
+        },
+        {
+          "command": "crackedcode.deleteChat",
+          "when": "view == crackedcode.history && viewItem == chat",
+          "group": "chat@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "crackedcode.renameChat",
+          "when": "false"
+        },
+        {
+          "command": "crackedcode.deleteChat",
+          "when": "false"
         }
       ]
     },

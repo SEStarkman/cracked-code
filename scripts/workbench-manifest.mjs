@@ -1,14 +1,18 @@
 import fs from "node:fs/promises";
 import path from "node:path";
-export async function workbenchManifest(root = process.cwd()) {
-  const manifest = JSON.parse(
-    await fs.readFile(path.join(root, "workbench/package.json"), "utf8"),
-  );
-  manifest.contributes.configurationDefaults = JSON.parse(
-    await fs.readFile(
-      path.join(root, "workbench/default-settings.json"),
-      "utf8",
-    ),
+const read = async (root, name) =>
+  JSON.parse(await fs.readFile(path.join(root, "workbench", name), "utf8"));
+export const workbenchManifest = (root = process.cwd()) =>
+  read(root, "package.json");
+// The editor turns the agent extension off until a folder is trusted. Defaults
+// live in an extension without code, which stays on, so an untrusted folder
+// never falls back to the upstream AI chat, sign-in and welcome screens.
+export async function defaultsManifest(root = process.cwd()) {
+  const manifest = await read(root, "defaults-package.json");
+  manifest.version = (await workbenchManifest(root)).version;
+  manifest.contributes.configurationDefaults = await read(
+    root,
+    "default-settings.json",
   );
   for (const key of [
     "workbench.welcomePage.walkthroughs.openOnInstall",

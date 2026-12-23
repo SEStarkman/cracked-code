@@ -1,7 +1,7 @@
 import fs from "node:fs/promises";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { workbenchManifest } from "./workbench-manifest.mjs";
+import { defaultsManifest, workbenchManifest } from "./workbench-manifest.mjs";
 import { installSourceAssets } from "./source-assets.mjs";
 import { run, npmCli, binary } from "./source-paths.mjs";
 import { nodeProblem } from "./node-support.mjs";
@@ -303,6 +303,39 @@ export const brandPatches = {
   ],
 };
 
+// First launch reads these before any extension has contributed its defaults, so
+// without them a new user can be asked to sign in to GitHub Copilot.
+export const defaultPatches = {
+  [contribDir + "welcomeGettingStarted/browser/gettingStarted.contribution.ts"]:
+    [
+      [
+        "default: true,\n\t\t\ttags: ['experimental'],\n\t\t\tdescription: localize('workbench.welcomePage.experimentalOnboarding'",
+        "default: false,\n\t\t\ttags: ['experimental'],\n\t\t\tdescription: localize('workbench.welcomePage.experimentalOnboarding'",
+      ],
+      ["'default': 'welcomePage'", "'default': 'none'"],
+    ],
+  // Turning this off after launch makes the editor ask for a restart.
+  [vsDir + "workbench/services/assignment/common/assignmentService.ts"]: [
+    [
+      "from a Microsoft online service.\"),\n\t\t\t'default': true,",
+      "from a Microsoft online service.\"),\n\t\t\t'default': false,",
+    ],
+  ],
+  // The agent needs a trusted folder, so ask the first time one is opened.
+  [contribDir + "workspace/browser/workspace.contribution.ts"]: [
+    [
+      "[WORKSPACE_TRUST_STARTUP_PROMPT]: {\n\t\t\t\ttype: 'string',\n\t\t\t\tdefault: 'never',",
+      "[WORKSPACE_TRUST_STARTUP_PROMPT]: {\n\t\t\t\ttype: 'string',\n\t\t\t\tdefault: 'once',",
+    ],
+  ],
+  [contribDir + "chat/browser/chat.shared.contribution.ts"]: [
+    [
+      'including chat and inline suggestions."),\n\t\t\tdefault: false,',
+      'including chat and inline suggestions."),\n\t\t\tdefault: true,',
+    ],
+  ],
+};
+
 export async function brandEditor(src, patches = brandPatches) {
   for (const [file, edits] of Object.entries(patches)) {
     const target = path.join(src, file);
@@ -355,6 +388,7 @@ export async function configureEditor(src) {
   keymap.label = BRAND;
   await fs.writeFile(file, JSON.stringify(product, null, 2));
   await brandEditor(src);
+  await brandEditor(src, defaultPatches);
   // The public Code - OSS configuration omits the Copilot extension. Its upstream
   // packaging task unconditionally prepares a shim for that absent extension.
   const tasks = path.join(src, "build/gulpfile.vscode.ts");
@@ -553,6 +587,12 @@ export async function finishWorkbench(root, work, config) {
   }
   const ext = path.join(resources, "app/extensions/crackedcode-local");
   await fs.mkdir(ext, { recursive: true });
+  const defaults = path.join(resources, "app/extensions/crackedcode-defaults");
+  await fs.mkdir(defaults, { recursive: true });
+  await fs.writeFile(
+    path.join(defaults, "package.json"),
+    JSON.stringify(await defaultsManifest(root), null, 2),
+  );
   const manifest = await workbenchManifest(root);
   for (const name of [
     "bridge.js",

@@ -1,0 +1,37 @@
+{
+  "name": "crackedcode-defaults",
+  "displayName": "crackedcode defaults",
+  "publisher": "starklabs",
+  "version": "1.0.0",
+  "description": "Editor defaults, and the Agent panel shown before a folder is trusted",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.106.0"
+  },
+  "contributes": {
+    "viewsContainers": {
+      "secondarySidebar": [
+        {
+          "id": "crackedcode-trust",
+          "title": "Agent",
+          "icon": "$(code)"
+        }
+      ]
+    },
+    "views": {
+      "crackedcode-trust": [
+        {
+          "id": "crackedcode.trust",
+          "name": "Agent",
+          "when": "!isWorkspaceTrusted"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "crackedcode.trust",
+        "contents": "The agent is off until you trust this folder.\n[Trust Folder](command:workbench.trust.manage)"
+      }
+    ]
+  }
+}

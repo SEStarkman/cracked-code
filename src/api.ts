@@ -145,6 +145,7 @@ export type Activity = {
 declare global {
   interface Window {
     crackedcodeSection?: "media" | "library";
+    crackedcodeNoFolder?: boolean;
     crackedcode?: { chooseFolder: () => Promise<string | null> };
     crackedcodeWorkbench?: {
       post: (message: Record<string, unknown>) => void;

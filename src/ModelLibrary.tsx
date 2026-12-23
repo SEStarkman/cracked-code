@@ -18,6 +18,12 @@ import {
 import { api, post, formatBytes as bytes, type Model } from "./api";
 const host = (command: string, data: object = {}) =>
   window.crackedcodeWorkbench?.post({ command, ...data });
+// Coding weights this computer cannot run; setting them up can only fail.
+const unusable = (m: any) =>
+  ["GGUF", "MLX"].includes(m.format) &&
+  ["unsupported", "incomplete", "too-large", "disk"].includes(
+    m.compatibility?.status,
+  );
 function AccessActions({ repo }: { repo: string }) {
   return (
     <div className="library-actions">
@@ -1222,6 +1228,11 @@ export default function ModelLibrary() {
                     ? ` · ≈ ${m.compatibility.memoryGB} GB RAM`
                     : ""}
                 </div>
+                {unusable(m) && m.compatibility.reason && (
+                  <small className="library-reason">
+                    {m.compatibility.reason}
+                  </small>
+                )}
                 {m.trusted === false && (
                   <small
                     className="library-untrusted"
@@ -1240,7 +1251,7 @@ export default function ModelLibrary() {
                     </small>
                   )}
                 <div className="library-actions library-discover-actions">
-                  {m.compatibility?.status !== "access" && (
+                  {m.compatibility?.status !== "access" && !unusable(m) && (
                     <button
                       disabled={!!pending || offline}
                       className="library-primary"

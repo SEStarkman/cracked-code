@@ -10,6 +10,7 @@ import {
   brandPatches,
   brandText,
   configureEditor,
+  defaultPatches,
 } from "../scripts/source-workbench.mjs";
 
 const root = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -113,7 +114,10 @@ test("pinned Code - OSS source ships crackedcode branding", async (t) => {
       "product.json",
       "build/gulpfile.vscode.ts",
       "build/npm/dirs.ts",
-      ...Object.keys(brandPatches),
+      ...new Set([
+        ...Object.keys(brandPatches),
+        ...Object.keys(defaultPatches),
+      ]),
     ];
     for (const file of files) {
       await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
@@ -135,6 +139,13 @@ test("pinned Code - OSS source ships crackedcode branding", async (t) => {
     ])
       assert.equal(product[key], "crackedcode", key);
     assert.equal(product.win32ShellNameShort, "&crackedcode");
+    for (const [file, edits] of Object.entries(defaultPatches)) {
+      const text = await fs.readFile(path.join(dir, file), "utf8");
+      for (const [search, replacement] of edits) {
+        assert.ok(!text.includes(search), search);
+        assert.equal(text.split(replacement).length, 2, replacement);
+      }
+    }
     const dirs = await fs.readFile(path.join(dir, "build/npm/dirs.ts"), "utf8");
     assert.ok(!dirs.includes("'extensions/copilot'"));
     assert.ok(!dirs.includes("'test/smoke'"));

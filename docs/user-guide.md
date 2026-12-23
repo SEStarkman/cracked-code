@@ -2,7 +2,7 @@
 
 ## Open a project
 
-Use **File → Open Folder**, then trust only projects you intend to work with. Editor tabs, split panes, search, Git, terminal, debugging and shortcuts come from Code - OSS. Compatible extensions can be installed from Open VSX or a VSIX; proprietary Microsoft/Cursor services are not included.
+Use **File → Open Folder**, then trust only projects you intend to work with. The agent stays off until you do; to change your answer, choose **Restricted Mode** in the status bar. Editor tabs, split panes, search, Git, terminal, debugging and shortcuts come from Code - OSS. Compatible extensions can be installed from Open VSX or a VSIX; proprietary Microsoft/Cursor services are not included.
 
 | Shortcut on macOS | Action                         |
 | ----------------- | ------------------------------ |
@@ -37,11 +37,11 @@ Memory flags are estimates. Actual loading/inference verifies operation, and nei
 
 ## Work with the agent
 
-The agent can find project context, read files, propose edits and request command/test execution. Review a proposal in the native diff before applying it. Commands require approval. Unsaved editor buffers, stale files and excluded/canonical symlink paths protect against conflicting or out-of-scope writes.
+The agent can find project context, read files, propose edits and request command/test execution. Each proposal opens in the native diff; review it before applying it. Commands require approval. **crackedcode: Command Approvals** in the command palette or the Agent **…** menu lists the commands you always allow and lets you revoke them. Unsaved editor buffers, stale files and excluded/canonical symlink paths protect against conflicting or out-of-scope writes.
 
 Tasks retain plans, observations, checks and checkpoints. The test/fix loop records actual command outcomes; a model’s final reply cannot turn a failed check into a pass. Productive runs can continue beyond a short fixed step budget. Repeated lack of new observations triggers recovery and a clear stop; an emergency ceiling remains separate from loop detection.
 
-Tool activity is grouped with its originating chat turn and can be collapsed. Saved history remains distinct from the bounded context sent to the model. Context management preserves complete tool/result groups and compacts older context without deleting stored messages.
+Right-click a chat in the **Chats** view to rename or delete it. Tool activity is grouped with its originating chat turn and can be collapsed. Saved history remains distinct from the bounded context sent to the model. Context management preserves complete tool/result groups and compacts older context without deleting stored messages.
 
 After an interruption, **Resume task** uses saved evidence and current files. Pending approvals are not replayed automatically. **Rollback task** restores reviewed file edits to their recorded baseline, refuses conflicts and unsaved-buffer overwrites, and supports resuming an interrupted rollback. It does not undo arbitrary terminal commands or unrelated changes.
 

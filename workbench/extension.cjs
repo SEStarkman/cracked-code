@@ -31,6 +31,7 @@ class History {
   getTreeItem(s) {
     const item = new vscode.TreeItem(s.title);
     item.id = s.id;
+    item.contextValue = "chat";
     item.iconPath = new vscode.ThemeIcon("comment");
     item.description = new Date(s.updatedAt).toLocaleDateString();
     item.tooltip = s.title;
@@ -100,20 +101,28 @@ async function review(id) {
   const p = tools.proposals.get(id);
   if (!p)
     throw new Error("This review expired. Ask the agent for a new proposal.");
-  const modified = vscode.Uri.parse(
-    "crackedcode-proposal:/" +
-      id +
-      "/" +
-      encodeURIComponent(path.basename(p.path)),
-  );
-  const original = vscode.Uri.parse("crackedcode-original:/" + id);
+  const name = id + "/" + encodeURIComponent(path.basename(p.path));
+  const modified = vscode.Uri.parse("crackedcode-proposal:/" + name);
+  const original = vscode.Uri.parse("crackedcode-original:/" + name);
   await vscode.commands.executeCommand(
     "vscode.diff",
     original,
     modified,
     p.path + " — Proposed change",
-    { preview: true },
+    { preview: true, preserveFocus: true },
   );
+}
+// A decided proposal no longer needs its diff.
+async function closeReview(id) {
+  const tabs = vscode.window.tabGroups.all
+    .flatMap((group) => group.tabs)
+    .filter(
+      ({ input }) =>
+        input instanceof vscode.TabInputTextDiff &&
+        input.modified.scheme === "crackedcode-proposal" &&
+        input.modified.path.split("/")[1] === id,
+    );
+  if (tabs.length) await vscode.window.tabGroups.close(tabs, true);
 }
 let previewPanel;
 function openPreview(p) {
@@ -191,7 +200,7 @@ class AgentView {
     const csp = `default-src 'none'; script-src 'nonce-${nonce}' ${view.webview.cspSource}; style-src ${view.webview.cspSource} 'unsafe-inline'; img-src ${view.webview.cspSource} data: blob:; media-src ${view.webview.cspSource} data: blob:; font-src ${view.webview.cspSource} data:; worker-src ${view.webview.cspSource} blob:; connect-src ${view.webview.cspSource};`;
     html = html.replace(
       "<head>",
-      `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><script nonce="${nonce}">window.crackedcodeSection=${JSON.stringify(this.section)};${bridge}</script>`,
+      `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><script nonce="${nonce}">window.crackedcodeSection=${JSON.stringify(this.section)};window.crackedcodeNoFolder=${!vscode.workspace.workspaceFolders?.length};${bridge}</script>`,
     );
     view.webview.html = html;
     view.webview.onDidReceiveMessage(async (m) => {
@@ -315,6 +324,8 @@ class AgentView {
               status: r.status,
               body: text,
             });
+            if (r.ok && m.route === "/api/proposal")
+              await closeReview(JSON.parse(m.body || "{}").id);
             if (r.ok && m.route === "/api/models/load")
               provider.send("select-model", {
                 id: JSON.parse(m.body || "{}").id,
@@ -885,6 +896,35 @@ async function activate(ctx) {
     }
   });
   command("crackedcode.review", review);
+  command("crackedcode.approvals", async () => {
+    await provider.focus();
+    provider.send("approvals");
+  });
+  command("crackedcode.renameChat", async (chat) => {
+    const title = await vscode.window.showInputBox({
+      title: "Rename chat",
+      value: chat.title,
+      validateInput: (value) => (value.trim() ? null : "Enter a name"),
+    });
+    if (!title?.trim()) return;
+    const renamed = await request("/api/sessions/" + chat.id, {
+      method: "PATCH",
+      body: JSON.stringify({ title }),
+    });
+    changed.fire();
+    provider.send("session-renamed", { id: chat.id, title: renamed.title });
+  });
+  command("crackedcode.deleteChat", async (chat) => {
+    const choice = await vscode.window.showWarningMessage(
+      "Delete “" + chat.title + "”?",
+      { modal: true, detail: "This can’t be undone." },
+      "Delete",
+    );
+    if (choice !== "Delete") return;
+    await request("/api/sessions/" + chat.id, { method: "DELETE" });
+    changed.fire();
+    provider.send("session-deleted", { id: chat.id });
+  });
   command("crackedcode.addSelection", async () => {
     const ed = vscode.window.activeTextEditor;
     const c = activeContext();
