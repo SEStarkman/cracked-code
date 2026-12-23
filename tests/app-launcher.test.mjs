@@ -16,23 +16,22 @@ const root = await fs.realpath(
 );
 test.after(() => fs.rm(root, { recursive: true, force: true }));
 
-// A stand-in app: a shell script that stays open until it is stopped.
 async function bundle(dir, id = "com.starklabs.crackedcode.workbench") {
   const contents = path.join(dir, "crackedcode.app/Contents");
-  await fs.mkdir(path.join(contents, "MacOS"), { recursive: true });
+  await fs.mkdir(contents, { recursive: true });
   await fs.writeFile(
     path.join(contents, "Info.plist"),
     `<?xml version="1.0"?><plist version="1.0"><dict><key>CFBundleIdentifier</key><string>${id}</string></dict></plist>`,
   );
-  const program = path.join(contents, "MacOS/crackedcode");
-  await fs.writeFile(program, "#!/bin/sh\necho ready\nread line\n", {
-    mode: 0o755,
-  });
-  return program;
+  return path.join(contents, "MacOS/crackedcode");
 }
+// A stand-in for the open app: listed under its path until it is closed.
 async function open(program) {
-  const child = spawn(program, { stdio: ["pipe", "pipe", "ignore"] });
-  await once(child.stdout, "data");
+  const child = spawn("/bin/cat", [], {
+    argv0: program,
+    stdio: ["pipe", "ignore", "ignore"],
+  });
+  await once(child, "spawn");
   return async () => {
     const closed = once(child, "exit");
     child.stdin.end();
@@ -110,7 +109,6 @@ test(
     const quit = await open(await bundle(path.join(builds, running)));
     // Crash reporters can outlive the app they belonged to.
     const reporter = path.join(builds, old, "chrome_crashpad_handler");
-    await fs.copyFile(await bundle(path.join(builds, old)), reporter);
     const quitReporter = await open(reporter);
     try {
       await pruneBuilds(path.dirname(builds), [

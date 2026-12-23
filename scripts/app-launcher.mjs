@@ -13,22 +13,20 @@ const exists = (file) =>
     () => false,
   );
 
-// Whether another program is running from this folder. The updater runs from
-// inside the app it replaces, and crash reporters can outlive a closed app, so
-// neither counts. Windows refuses to rename a folder in use, so pruning finds
-// out there instead.
+// Whether a program from this folder is running. Crash reporters can outlive a
+// closed app, so they do not count. Windows refuses to rename a folder in use,
+// so pruning finds out there instead.
 function inUse(folder) {
   if (process.platform === "win32") return false;
-  return execFileSync("ps", ["-axww", "-o", "pid=,command="], {
+  return execFileSync("ps", ["-axww", "-o", "command="], {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
   })
     .split("\n")
     .some(
       (line) =>
-        line.includes(folder + path.sep) &&
-        !line.includes("chrome_crashpad_handler") &&
-        Number.parseInt(line, 10) !== process.pid,
+        line.startsWith(folder + path.sep) &&
+        !line.includes("chrome_crashpad_handler"),
     );
 }
 
