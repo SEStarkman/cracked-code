@@ -4,7 +4,7 @@ import path from "node:path";
 process.env.CRACKEDCODE_DATA_DIR = path.resolve(".tmp/search-test-state");
 const { searchWeb } = await import("../server/tools.mjs");
 const { state } = await import("../server/state.mjs");
-test("blocked HTML search falls back to RSS; offline mode never contacts providers", async () => {
+test("blocked HTML search falls back to RSS; web access off never contacts providers", async () => {
   const original = globalThis.fetch;
   const previous = state.offline;
   const calls = [];
@@ -27,7 +27,7 @@ test("blocked HTML search falls back to RSS; offline mode never contacts provide
     ]);
     assert.equal(calls.length, 2);
     state.offline = true;
-    await assert.rejects(searchWeb("test"), /offline/);
+    await assert.rejects(searchWeb("test"), /Web access is off/);
     assert.equal(calls.length, 2);
   } finally {
     globalThis.fetch = original;

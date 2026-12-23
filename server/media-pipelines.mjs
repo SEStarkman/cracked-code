@@ -327,12 +327,12 @@ export function mediaCompatibility(
     status,
     label:
       status === "fits"
-        ? "Estimated fit"
+        ? "Should run on this computer"
         : status === "too-large"
           ? "Does not fit"
           : status === "disk"
             ? "Not enough disk space"
-            : "Runtime unavailable",
+            : "Not supported on this computer",
     reason: !platform
       ? "Native media requires Apple silicon and macOS 26 or later"
       : memoryGB > budgetGB

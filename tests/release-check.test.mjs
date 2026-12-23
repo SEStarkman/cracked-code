@@ -26,8 +26,7 @@ function fixture(options = {}) {
   const saved = new Map(),
     events = [],
     calls = [];
-  let offline = false,
-    now = 1e12;
+  let now = 1e12;
   const checker = createReleaseChecker({
     currentVersion: "0.12.0",
     platform: "darwin",
@@ -36,7 +35,6 @@ function fixture(options = {}) {
       get: (k) => saved.get(k),
       update: async (k, v) => saved.set(k, v),
     },
-    offline: async () => offline,
     now: () => now,
     notify: async (...args) => events.push(args),
     fetchImpl: async (...args) => {
@@ -50,11 +48,10 @@ function fixture(options = {}) {
     saved,
     events,
     calls,
-    setOffline: (v) => (offline = v),
     nextDay: () => (now += 86400001),
   };
 }
-test("new qualified release notifies once, survives restart state and manual checks bypass throttling", async () => {
+test("a new qualified release is offered once a day until installed, and manual checks bypass throttling", async () => {
   const f = fixture();
   await f.checker.check();
   assert.equal(f.events[0][0], "available");
@@ -66,17 +63,13 @@ test("new qualified release notifies once, survives restart state and manual che
   assert.equal(f.calls.length, 1);
   f.nextDay();
   await f.checker.check();
-  assert.equal(f.events.length, 1);
-  await f.checker.check(true);
   assert.equal(f.events.length, 2);
-});
-test("offline and disabled background checks make no external requests", async () => {
-  const f = fixture();
-  f.setOffline(true);
   await f.checker.check();
+  assert.equal(f.events.length, 2);
   await f.checker.check(true);
-  assert.equal(f.calls.length, 0);
-  assert.deepEqual(f.events, [["offline"]]);
+  assert.equal(f.events.length, 3);
+});
+test("disabled background checks make no external requests", async () => {
   const disabled = fixture({ enabled: () => false });
   await disabled.checker.check();
   assert.equal(disabled.calls.length, 0);
@@ -124,7 +117,7 @@ test("network errors remain silent in background and attempts are throttled", as
   await f.checker.check(true);
   assert.deepEqual(f.events, [["unavailable"]]);
 });
-test("concurrent checks share a request and offline transition prevents a prompt", async () => {
+test("concurrent background checks share one request and one prompt", async () => {
   let finish,
     count = 0;
   const f = fixture({
@@ -136,11 +129,10 @@ test("concurrent checks share a request and offline transition prevents a prompt
   const first = f.checker.check();
   await new Promise((r) => setImmediate(r));
   const second = f.checker.check();
-  f.setOffline(true);
   finish(new Response(JSON.stringify(release())));
   await Promise.all([first, second]);
   assert.equal(count, 1);
-  assert.deepEqual(f.events, []);
+  assert.equal(f.events.length, 1);
 });
 test("disposal cancels an in-flight check without a notification", async () => {
   let signal;

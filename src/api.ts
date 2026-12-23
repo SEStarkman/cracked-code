@@ -107,6 +107,7 @@ export type Model = {
   memoryGB: number;
   compatible: boolean;
   unavailable?: string;
+  deletable?: boolean;
   path: string;
   projector?: string;
   vision?: boolean;

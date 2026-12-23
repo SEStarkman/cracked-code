@@ -423,6 +423,25 @@ class AgentView {
                 await backend.modelLibrary.downloadedFolder(m.id),
               ),
             );
+          if (m.command === "library-delete") {
+            const { kind, id, name, size } = m.item || {};
+            const choice = await vscode.window.showWarningMessage(
+              "Delete " + name + "?",
+              {
+                modal: true,
+                detail:
+                  (size > 0
+                    ? "This frees " + (size / 1024 ** 3).toFixed(1) + " GB. "
+                    : "") + "You can download it again later.",
+              },
+              "Delete",
+            );
+            if (choice !== "Delete") return;
+            await post("/api/model-library/delete", { kind, id });
+            modelChanged.fire();
+            provider.send("models-changed");
+            this.send("models-changed");
+          }
           if (m.command === "library-source") {
             if (!backend.hub.validHubRepo(m.repo))
               throw Error("Invalid model repository");
@@ -501,12 +520,48 @@ class AgentView {
   }
 }
 let updating = false;
-async function offerSourceUpdate(release) {
-  const helpers = path.join(context.extensionPath, "source-tools");
+let updateItem;
+const runningVersion = () => context.extension.packageJSON.version;
+async function sourceInstall() {
   const paths = await import(
-    pathToFileURL(path.join(helpers, "source-paths.mjs")).href
+    pathToFileURL(
+      path.join(context.extensionPath, "source-tools", "source-paths.mjs"),
+    ).href
   ).catch(() => null);
-  const installed = await paths?.readInstalled().catch(() => null);
+  return {
+    paths,
+    installed: await paths?.readInstalled().catch(() => null),
+  };
+}
+// Keeps an update in view after its notification has been dismissed.
+async function refreshUpdateItem() {
+  if (!updateItem) return;
+  const newer = (version) => {
+    try {
+      return backend.release.compareVersions(version, runningVersion()) > 0;
+    } catch {
+      return false;
+    }
+  };
+  const { installed } = await sourceInstall();
+  const release = context.globalState.get("availableRelease");
+  const wanted = vscode.workspace
+    .getConfiguration("crackedcode")
+    .get("checkForUpdates", true);
+  if (installed && newer(installed.version)) {
+    updateItem.text = "$(debug-restart) Restart to update";
+    updateItem.tooltip = "crackedcode " + installed.version + " is ready";
+    updateItem.command = "crackedcode.restartToUpdate";
+    updateItem.show();
+  } else if (wanted && newer(release?.version)) {
+    updateItem.text = "$(cloud-download) Update available";
+    updateItem.tooltip = "crackedcode " + release.version;
+    updateItem.command = "crackedcode.showUpdate";
+    updateItem.show();
+  } else updateItem.hide();
+}
+async function offerSourceUpdate(release) {
+  const { installed } = await sourceInstall();
   const staged =
     installed &&
     backend.release.compareVersions(installed.version, release.version) >= 0;
@@ -520,7 +575,10 @@ async function offerSourceUpdate(release) {
     await vscode.env.openExternal(vscode.Uri.parse(release.releasePage));
     return;
   }
-  if (choice !== action || !installed) return;
+  if (choice === action) await updateAndRestart(staged ? null : release);
+}
+// Builds the release when one is given, then restarts into the installed build.
+async function updateAndRestart(release) {
   if (updating) {
     void vscode.window.showInformationMessage(
       "crackedcode is already updating.",
@@ -528,14 +586,19 @@ async function offerSourceUpdate(release) {
     return;
   }
   updating = true;
-
-  const helper = path.join(helpers, "source-update.mjs");
+  const helper = path.join(
+    context.extensionPath,
+    "source-tools",
+    "source-update.mjs",
+  );
   let node;
   const { spawn } = require("node:child_process");
   try {
+    const { paths, installed } = await sourceInstall();
+    if (!installed)
+      throw Error("This copy of crackedcode cannot update itself.");
     node = await paths.usableNode(installed);
-    if (!staged) {
-      if ((await request("/api/bootstrap")).offline) return;
+    if (release) {
       await vscode.window.withProgress(
         {
           location: vscode.ProgressLocation.Notification,
@@ -567,6 +630,7 @@ async function offerSourceUpdate(release) {
           });
         },
       );
+      await refreshUpdateItem();
     }
     const [downloads, media] = await Promise.all([
       backend.modelLibrary.libraryJobs(),
@@ -590,7 +654,7 @@ async function offerSourceUpdate(release) {
     );
     if (agent.currentRun || busy) {
       void vscode.window.showInformationMessage(
-        "Update installed. Restart crackedcode after your active work finishes.",
+        "The update is ready. Click Restart to update when your current work finishes.",
       );
       return;
     }
@@ -730,9 +794,8 @@ async function activate(ctx) {
   );
   backend.release = await load("release-check.mjs");
   const releaseChecker = backend.release.createReleaseChecker({
-    currentVersion: context.extension.packageJSON.version,
+    currentVersion: runningVersion(),
     state: context.globalState,
-    offline: async () => (await request("/api/bootstrap")).offline !== false,
     enabled: () =>
       vscode.workspace
         .getConfiguration("crackedcode")
@@ -740,11 +803,12 @@ async function activate(ctx) {
     log: (message) => output.appendLine(message),
     notify: async (status, release) => {
       if (status === "available") {
+        await context.globalState.update("availableRelease", release);
+        await refreshUpdateItem();
         await offerSourceUpdate(release);
       } else {
         const messages = {
           current: "You’re using the latest published crackedcode version.",
-          offline: "Update checks are unavailable in Offline mode.",
           unsupported: "This system has no supported desktop source target.",
           unavailable: "Could not check for updates. Try again later.",
         };
@@ -757,12 +821,35 @@ async function activate(ctx) {
     vscode.commands.registerCommand("crackedcode.checkForUpdates", () =>
       releaseChecker.check(true),
     ),
+    vscode.commands.registerCommand("crackedcode.restartToUpdate", () =>
+      updateAndRestart(null),
+    ),
+    vscode.commands.registerCommand("crackedcode.showUpdate", async () => {
+      const release = context.globalState.get("availableRelease");
+      if (release) await offerSourceUpdate(release);
+    }),
   );
   // Isolated QA and source-development sessions must not poll the public service.
   if (
     process.env.CRACKEDCODE_ISOLATED !== "1" &&
     context.extensionMode === vscode.ExtensionMode.Production
   ) {
+    updateItem = vscode.window.createStatusBarItem(
+      "crackedcode.update",
+      vscode.StatusBarAlignment.Right,
+      1000,
+    );
+    updateItem.name = "crackedcode update";
+    void refreshUpdateItem();
+    // A build made from a terminal shows up here too.
+    const staged = setInterval(() => void refreshUpdateItem(), 60 * 1000);
+    context.subscriptions.push(
+      updateItem,
+      vscode.workspace.onDidChangeConfiguration((e) => {
+        if (e.affectsConfiguration("crackedcode.checkForUpdates"))
+          void refreshUpdateItem();
+      }),
+    );
     const initial = setTimeout(() => void releaseChecker.check(), 15000);
     const periodic = setInterval(
       () => void releaseChecker.check(),
@@ -772,6 +859,7 @@ async function activate(ctx) {
       dispose() {
         clearTimeout(initial);
         clearInterval(periodic);
+        clearInterval(staged);
       },
     });
   }

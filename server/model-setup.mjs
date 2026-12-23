@@ -19,7 +19,7 @@ import { ggufArchitecture } from "./hub-file-header.mjs";
 import { validHubRepo } from "./hub-access.mjs";
 import { hub, small } from "./hub.mjs";
 
-async function prepare(repo, meta, format, task) {
+async function prepare(repo, meta, format, task, filename) {
   const revision = meta.sha;
   const siblings = meta.siblings || [];
   let kind =
@@ -149,15 +149,17 @@ async function prepare(repo, meta, format, task) {
       diskBytes: (await diskInfo(modelsDir)).availableBytes,
     },
   );
+  const choice = filename && fit.choices?.find((c) => c.filename === filename);
+  if (filename && !choice) throw Error("Choose one of the listed sizes.");
+  if (choice?.unavailable) throw Error(choice.unavailable);
   if (fit.status !== "fits")
     throw Error(
-      (fit.reason || fit.label) +
-        ". " +
+      (fit.reason || fit.label).replace(/\.?$/, ". ") +
         (fit.status === "too-large"
-          ? "Choose a smaller quantization or use a Mac with more memory."
+          ? "Choose a smaller size or a smaller model."
           : fit.status === "disk"
-            ? "Free disk space or choose smaller weights."
-            : "Choose a compatible GGUF or MLX conversion, or download the original files."),
+            ? "Free some disk space or choose a smaller size."
+            : "Look for a GGUF or MLX version of this model."),
     );
   if (selected === "GGUF" && !(await assetStatus()).runtime)
     throw Error(
@@ -182,7 +184,7 @@ async function prepare(repo, meta, format, task) {
     );
     if (families.size > 1)
       throw Error(
-        "Multiple vision projectors are available. Use Choose files to select the matching projector.",
+        "Multiple vision projectors are available. Use More options to select the matching projector.",
       );
   }
   const plan = await libraryPlan({
@@ -190,7 +192,10 @@ async function prepare(repo, meta, format, task) {
     revision,
     format: selected,
     ...(selected === "GGUF"
-      ? { filename: fit.filename, projector: projectors[0]?.rfilename }
+      ? {
+          filename: filename || fit.filename,
+          projector: projectors[0]?.rfilename,
+        }
       : {}),
   });
   if (!plan.compatible) throw Error(plan.unavailable);
@@ -208,15 +213,22 @@ export function matchingConversion(meta, source, task) {
   );
 }
 
-export async function setupRepository({ repo, revision, format, task }) {
+export async function setupRepository({
+  repo,
+  revision,
+  format,
+  task,
+  filename,
+}) {
   const original = await repositoryMetadata(repo, revision);
   const access = await repositoryAccess(repo, original);
   if (access) throw Error(access);
   let resolved = repo,
     plan;
   try {
-    plan = await prepare(repo, original, format, task);
+    plan = await prepare(repo, original, format, task, filename);
   } catch (directError) {
+    if (filename) throw directError;
     const canonical = original.id || repo;
     if (
       !validHubRepo(canonical) ||

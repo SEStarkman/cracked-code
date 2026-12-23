@@ -14,13 +14,34 @@ const engine = JSON.parse(
   ),
 );
 const ggufArchitectures = new Set(engine.architectures);
+// Bits per weight from a GGUF filename, such as Q4_K_M, IQ3_XS, MXFP4 or BF16.
+export function weightBits(filename) {
+  const m = filename.match(
+    /(?:^|[-_./])(?:I?Q(\d)(?=[-_.])|(?:MX)?FP(\d{1,2})(?=[-_.])|B?F(16|32)(?=[-_.]))/i,
+  );
+  return m ? Number(m[1] || m[2] || m[3]) : null;
+}
+// Four to eight bits keeps most of the quality at a fraction of the size.
+// Small models stay fast at eight bits; larger ones default to Q4_K_M.
+function recommended(fits) {
+  const usual = fits.filter((c) => c.bits >= 4 && c.bits <= 8);
+  const small = usual.find((c) => c.size <= 4 * 1024 ** 3 && c.bits === 8);
+  const lowest = Math.min(...usual.map((c) => c.bits));
+  return (
+    small ||
+    usual.find((c) => /q4_k_m\b/i.test(c.filename)) ||
+    usual.find((c) => c.bits === lowest) ||
+    fits.find((c) => !c.bits || c.bits < 4) ||
+    fits.at(-1)
+  );
+}
 export function discoveryCompatibility(
   meta,
   { format, config, hardware, diskBytes = Infinity },
 ) {
   const unknown = (reason) => ({
     status: "unknown",
-    label: "Requirements unknown",
+    label: "Can’t tell if it will run",
     reason,
     estimated: true,
   });
@@ -34,8 +55,8 @@ export function discoveryCompatibility(
   )
     return {
       status: "unsupported",
-      label: "Unsupported task",
-      reason: meta.pipeline_tag,
+      label: "Not a coding model",
+      reason: "Made for " + meta.pipeline_tag.replaceAll("-", " "),
       estimated: true,
     };
   const files = meta.siblings || [];
@@ -50,7 +71,7 @@ export function discoveryCompatibility(
       if (support.unavailable)
         return {
           status: "unsupported",
-          label: "Runtime update needed",
+          label: "Not supported yet",
           architecture,
           reason: support.unavailable,
           estimated: true,
@@ -61,8 +82,8 @@ export function discoveryCompatibility(
       )
         return {
           status: "unsupported",
-          label: "Unsupported conversion",
-          reason: "Requires MLX quantized weights",
+          label: "Not supported",
+          reason: "Look for a version with 4-bit or 8-bit in its name",
           estimated: true,
         };
       candidates = [
@@ -77,17 +98,17 @@ export function discoveryCompatibility(
       if (draftArchitectures.has(architecture))
         return {
           status: "unsupported",
-          label: "Draft model only",
+          label: "Helper model only",
           architecture,
-          reason: "This repository only has a speculative-decoding helper",
+          reason: "This only speeds up another model; it can’t run on its own",
           estimated: true,
         };
       if (!ggufArchitectures.has(architecture))
         return {
           status: "unsupported",
-          label: "Runtime update needed",
+          label: "Not supported yet",
           architecture,
-          reason: `${architecture} is not supported by ${engine.runtime}`,
+          reason: `crackedcode can’t run ${architecture} models yet`,
           estimated: true,
         };
       const projectors = files.filter((f) =>
@@ -132,14 +153,16 @@ export function discoveryCompatibility(
           estimated: true,
         }
       : unknown("Complete model file sizes and hashes are unavailable");
-  const choices = candidates.map((c) => ({
-    ...c,
-    ...assessHardware(hardware, c.size, format),
-  }));
-  const fits = choices
-    .filter((c) => c.compatible && c.size + 1024 ** 3 < diskBytes)
+  const choices = candidates
+    .map((c) => ({
+      ...c,
+      bits: weightBits(c.filename),
+      ...assessHardware(hardware, c.size, format),
+    }))
     .sort((a, b) => b.size - a.size);
-  const chosen = fits[0] || choices.sort((a, b) => a.size - b.size)[0];
+  const enoughDisk = (c) => c.size + 1024 ** 3 < diskBytes;
+  const fits = choices.filter((c) => c.compatible && enoughDisk(c));
+  const chosen = recommended(fits) || choices.at(-1);
   const unavailablePlatform = !supportsCodingRuntime(hardware, format);
   const status = fits.length
     ? "fits"
@@ -152,11 +175,11 @@ export function discoveryCompatibility(
     status,
     label:
       status === "fits"
-        ? "Estimated fit"
+        ? "Should run on this computer"
         : status === "disk"
           ? "Not enough disk space"
           : status === "unsupported"
-            ? "Runtime unavailable"
+            ? "Not supported on this computer"
             : "Not enough memory",
     reason:
       status === "disk"
@@ -168,6 +191,16 @@ export function discoveryCompatibility(
     memoryGB: chosen.memoryGB,
     budgetGB: chosen.budgetGB,
     estimated: true,
-    variants: choices.length,
+    choices: choices
+      .map((c) => ({
+        filename: c.filename,
+        size: c.size,
+        bits: c.bits,
+        memoryGB: c.memoryGB,
+        unavailable:
+          c.unavailable ||
+          (enoughDisk(c) ? null : "Not enough disk space for this size"),
+      }))
+      .reverse(),
   };
 }

@@ -8,14 +8,6 @@ on:
         "scripts/install.ps1",
         ".github/workflows/install-scripts.yml",
       ]
-  push:
-    branches: [main]
-    paths:
-      [
-        "scripts/install.sh",
-        "scripts/install.ps1",
-        ".github/workflows/install-scripts.yml",
-      ]
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,10 +18,27 @@ jobs:
   lint:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    outputs:
+      os: ${{ steps.changed.outputs.os }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
+      - id: changed
+        name: Pick the platforms whose script changed
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          os='["macos-15","ubuntu-24.04","windows-2025"]'
+          if [ -n "$BASE" ] && git diff --quiet "$BASE" HEAD -- .github/workflows/install-scripts.yml; then
+            if git diff --quiet "$BASE" HEAD -- scripts/install.ps1; then
+              os='["macos-15","ubuntu-24.04"]'
+            elif git diff --quiet "$BASE" HEAD -- scripts/install.sh; then
+              os='["windows-2025"]'
+            fi
+          fi
+          echo "os=$os" >> "$GITHUB_OUTPUT"
       - run: shellcheck -s sh scripts/install.sh
       - name: Parse install.ps1
         shell: pwsh
@@ -42,7 +51,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-15, ubuntu-24.04, windows-2025]
+        os: ${{ fromJSON(needs.lint.outputs.os) }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     env:

@@ -24,7 +24,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { modelsDir, discoverModels } from "./models.mjs";
-import { state } from "./state.mjs";
 import { hardwareInfo, assessHardware, diskInfo } from "./hardware.mjs";
 import { verifiedDownload } from "./downloads.mjs";
 import { inspectMLX, mlxArchitectureSupport } from "./mlx-models.mjs";
@@ -51,7 +50,6 @@ async function discoveryMetadata(entry) {
     file = path.join(root, "metadata", key + ".json");
   const stored = hubConnected() ? null : await read(file, null);
   if (stored && !stored.meta.gated) return stored;
-  if (state.offline) throw Error("No saved model metadata");
   if (!/^[a-f0-9]{40}$/.test(entry.revision || ""))
     throw Error("Revision metadata is unavailable");
   if (metadataPending.has(key)) return metadataPending.get(key);
@@ -118,7 +116,7 @@ export async function librarySearch({
   task = "coding",
   query = "",
   format = "all",
-  sort = "latest",
+  sort = "popular",
   fresh = false,
   fit = "all",
   limit = 24,
@@ -150,12 +148,9 @@ export async function librarySearch({
       session: hubConnected() ? hubSession() : 0,
     }),
     file = path.join(root, "search", hash(key) + ".json");
-  let record;
-  if (state.offline) {
-    record = hubConnected() ? null : await read(file, null);
-    if (!record)
-      throw Error("No saved results. Installed models are available offline.");
-  } else if (!fresh && cache.get(key)?.expires > Date.now())
+  let record,
+    cached = false;
+  if (!fresh && cache.get(key)?.expires > Date.now())
     record = cache.get(key).value;
   if (!record) {
     const formats =
@@ -221,23 +216,30 @@ export async function librarySearch({
       errors = responses
         .filter((r) => r.status === "rejected")
         .map((r) => r.reason.message);
-    if (!candidates.length && errors.length) throw Error(errors[0]);
-    candidates.sort((a, b) =>
-      sort === "popular"
-        ? b.downloads - a.downloads
-        : Date.parse((sort === "updated" ? b.updatedAt : b.createdAt) || 0) -
-          Date.parse((sort === "updated" ? a.updatedAt : a.createdAt) || 0),
-    );
-    record = {
-      candidates,
-      errors,
-      fetchedAt: Date.now(),
-      hasMore:
-        limit < 120 &&
-        responses.some((r) => r.status === "fulfilled" && r.value.hasMore),
-    };
-    if (!hubConnected()) await write(file, record);
-    cache.set(key, { value: record, expires: Date.now() + 60000 });
+    if (!candidates.length && errors.length) {
+      // Without a connection, show the last results for this search.
+      record = hubConnected() ? null : await read(file, null);
+      if (!record) throw Error(errors[0]);
+      cached = true;
+    }
+    if (!cached) {
+      candidates.sort((a, b) =>
+        sort === "popular"
+          ? b.downloads - a.downloads
+          : Date.parse((sort === "updated" ? b.updatedAt : b.createdAt) || 0) -
+            Date.parse((sort === "updated" ? a.updatedAt : a.createdAt) || 0),
+      );
+      record = {
+        candidates,
+        errors,
+        fetchedAt: Date.now(),
+        hasMore:
+          limit < 120 &&
+          responses.some((r) => r.status === "fulfilled" && r.value.hasMore),
+      };
+      if (!hubConnected()) await write(file, record);
+      cache.set(key, { value: record, expires: Date.now() + 60000 });
+    }
   }
   await fs.mkdir(modelsDir, { recursive: true });
   const hardware = hardwareInfo(),
@@ -265,7 +267,7 @@ export async function librarySearch({
         } catch (e) {
           compatibility = {
             status: "unknown",
-            label: "Requirements unknown",
+            label: "Can’t tell if it will run",
             reason: e.message,
             estimated: true,
           };
@@ -282,8 +284,7 @@ export async function librarySearch({
     errors: record.errors,
     fetchedAt: record.fetchedAt,
     source: "Hugging Face",
-    cached: !!state.offline,
-    offline: !!state.offline,
+    cached,
     scanned: entries.length,
     hasMore: record.hasMore,
     limit,
@@ -508,11 +509,27 @@ export function libraryPause(id) {
     throw Error("Pause this download in its original window");
   running.get(id)?.abort();
 }
+// Removes saved repository files, or a paused or failed download.
+export async function libraryDelete(id) {
+  if (!/^[a-f0-9]{24}$/.test(id || "")) throw Error("Invalid download");
+  await restore();
+  const job = jobs.get(id);
+  if (!job) return;
+  if (running.has(id) || job.external)
+    throw Error("Pause this download before deleting it.");
+  if (job.format === "Files")
+    await fs.rm(snapshotPath(id), { recursive: true, force: true });
+  await fs.rm(path.join(root, "downloads", id), {
+    recursive: true,
+    force: true,
+  });
+  await fs.rm(path.join(root, "jobs", id + ".json"), { force: true });
+  jobs.delete(id);
+}
 export function libraryPauseAll() {
   for (const c of running.values()) c.abort();
 }
 export async function libraryInstall(id) {
-  if (state.offline) throw Error("Downloads are unavailable offline");
   await restore();
   const plan = plans.get(id) || jobs.get(id)?.plan;
   const raw = plan?.format === "Files";
@@ -604,7 +621,6 @@ export async function libraryInstall(id) {
       }
       let done = 0;
       for (const a of plan.files) {
-        if (state.offline) controller.abort();
         controller.signal.throwIfAborted();
         const dest = path.join(stage, a.filename);
         const temporary = raw
@@ -626,7 +642,6 @@ export async function libraryInstall(id) {
               AbortSignal.timeout(4 * 60 * 60 * 1000),
             ]),
             onProgress: (n, status) => {
-              if (state.offline) controller.abort();
               job.received = done + n;
               job.status = status === "verifying" ? "verifying" : "downloading";
             },

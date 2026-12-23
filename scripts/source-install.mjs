@@ -18,6 +18,7 @@ import {
 import { compareVersions } from "../server/release-check.mjs";
 import { probe } from "./source-probe.mjs";
 import { nodeProblem } from "./node-support.mjs";
+import { addToApps, placeMacApp, pruneBuilds } from "./app-launcher.mjs";
 
 const repo = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const root = installRoot();
@@ -27,8 +28,11 @@ const previous = await readInstalled(root).catch((error) => {
 });
 if (process.argv.includes("--start")) {
   if (!previous) throw Error("Run npm run desktop:install first.");
+  const placed = await placeMacApp(previous.dir, root).catch(() => null);
   const app = spawn(
-    binary(previous.dir),
+    placed
+      ? path.join(placed, "Contents/MacOS/crackedcode")
+      : binary(previous.dir),
     [...(await profileArgs()), ...process.argv.slice(3)],
     { stdio: "ignore", detached: true },
   );
@@ -95,8 +99,16 @@ if (process.argv.includes("--start")) {
     await fs.writeFile(temp, JSON.stringify(receipt, null, 2));
     await fs.rename(temp, path.join(root, "current.json"));
     candidate = null;
+    // The build is active from here on; a missing menu entry must not undo it.
+    const place = await addToApps(receipt.dir, root, repo).catch((error) => {
+      if (process.env.CI) throw error;
+      console.warn("Could not add crackedcode to your apps: " + error.message);
+      return null;
+    });
+    await pruneBuilds(root, [receipt.dir, receipt.previous]);
     console.log(
-      "Installed crackedcode " + version + ". Start it with npm run desktop.",
+      `Installed crackedcode ${version}. ` +
+        (place ? `Open it from ${place}.` : "Start it with npm run desktop."),
     );
   } finally {
     try {

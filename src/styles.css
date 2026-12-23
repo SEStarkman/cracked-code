@@ -72,7 +72,7 @@ svg {
 }
 kbd {
   font-family: inherit;
-  font-size: 10px;
+  font-size: 11px;
   color: #858585;
   white-space: nowrap;
 }
@@ -245,7 +245,7 @@ html[data-desktop] .window-controls {
 }
 .new-chat kbd {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
 }
 .sidebar-label {
   padding: 15px 15px 5px;
@@ -338,7 +338,7 @@ html[data-desktop] .window-controls {
 }
 .sidebar-item .count {
   margin-left: auto;
-  font-size: 10px;
+  font-size: 11px;
   color: #777;
 }
 .workspace-button {
@@ -376,7 +376,7 @@ html[data-desktop] .window-controls {
   text-overflow: ellipsis;
 }
 .workspace-button small {
-  font-size: 10px;
+  font-size: 11px;
   color: #666;
   max-width: 130px;
   white-space: nowrap;
@@ -506,7 +506,7 @@ html[data-desktop] .window-controls {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: #969696;
   margin-bottom: 7px;
 }
@@ -604,7 +604,7 @@ html[data-desktop] .window-controls {
   align-items: center;
   gap: 6px;
   padding: 0 10px;
-  font-size: 10px;
+  font-size: 11px;
   color: #888;
 }
 .code-heading button {
@@ -674,7 +674,7 @@ html[data-desktop] .window-controls {
 .tool-event pre {
   max-height: 180px;
   overflow: auto;
-  font-size: 10px;
+  font-size: 11px;
   white-space: pre-wrap;
   background: #171717;
   padding: 8px;
@@ -699,7 +699,7 @@ html[data-desktop] .window-controls {
 }
 .activity-item small {
   color: #aaa;
-  font-size: 10px;
+  font-size: 11px;
 }
 .composer-area {
   flex-shrink: 0;
@@ -747,7 +747,7 @@ html[data-desktop] .window-controls {
   flex: 1;
 }
 .mode-button {
-  font-size: 10px;
+  font-size: 11px;
   height: 26px;
   padding: 0 7px;
   border: 1px solid #3a3a3a;
@@ -757,7 +757,7 @@ html[data-desktop] .window-controls {
 }
 /* The full model name always shows; it wraps instead of being cut off. */
 .model-button {
-  font-size: 10px;
+  font-size: 11px;
   padding: 4px 5px;
   min-height: 26px;
   height: auto;
@@ -784,7 +784,8 @@ html[data-desktop] .window-controls {
 }
 .network-button {
   height: 26px;
-  font-size: 10px;
+  white-space: nowrap;
+  font-size: 11px;
   color: #9d9d9d;
   padding: 0 5px;
   gap: 4px;
@@ -817,7 +818,7 @@ html[data-desktop] .window-controls {
   justify-content: space-between;
   align-items: center;
   color: #696969;
-  font-size: 9px;
+  font-size: 11px;
   gap: 8px;
   padding: 9px 3px 0;
 }
@@ -829,7 +830,7 @@ html[data-desktop] .window-controls {
   display: flex;
   align-items: center;
   gap: 5px;
-  font-size: 10px;
+  font-size: 11px;
   border: 1px solid #333;
   padding: 4px 7px;
   background: #222;
@@ -865,7 +866,7 @@ html[data-desktop] .window-controls {
   margin-top: 10px;
 }
 .approval-actions code {
-  font-size: 10px;
+  font-size: 11px;
   margin-left: 4px;
 }
 .pane-heading {
@@ -903,7 +904,7 @@ html[data-desktop] .window-controls {
 .approvals-note,
 .approvals-empty {
   color: var(--muted);
-  font-size: 10px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 .approvals-toggle {
@@ -915,7 +916,7 @@ html[data-desktop] .window-controls {
 .approvals-section {
   margin-top: 8px;
   color: #aaa;
-  font-size: 10px;
+  font-size: 11px;
   text-transform: uppercase;
   letter-spacing: 0.04em;
 }
@@ -937,7 +938,7 @@ html[data-desktop] .window-controls {
   padding: 3px 3px 3px 8px;
 }
 .approvals-list code {
-  font-size: 10px;
+  font-size: 11px;
   overflow-wrap: anywhere;
 }
 .approvals-chips {
@@ -954,7 +955,7 @@ html[data-desktop] .window-controls {
   border-radius: 5px;
   padding: 1px 2px 1px 7px;
   font-family: var(--mono, ui-monospace, monospace);
-  font-size: 10px;
+  font-size: 11px;
 }
 .approvals-chips button {
   padding: 2px;
@@ -1011,7 +1012,7 @@ html[data-desktop] .window-controls {
   width: 100%;
 }
 .picker-caption {
-  font-size: 9px;
+  font-size: 11px;
   color: #777;
   padding: 12px 12px 5px;
 }
@@ -1043,14 +1044,14 @@ html[data-desktop] .window-controls {
   max-width: 100%;
 }
 .picker-models small {
-  font-size: 9px;
+  font-size: 11px;
   color: #858585;
 }
 .picker-manage {
   border-radius: 0;
   border-top: 1px solid #3a3a3a;
   padding: 11px 12px;
-  font-size: 10px;
+  font-size: 11px;
   width: 100%;
   justify-content: flex-start;
   color: #aaa;
@@ -1097,7 +1098,7 @@ html[data-desktop] .window-controls {
   height: 42px;
   border-radius: 0;
   padding: 0 9px;
-  font-size: 10px;
+  font-size: 11px;
   color: #777;
   border-bottom: 1px solid transparent;
   gap: 6px;
@@ -1108,7 +1109,7 @@ html[data-desktop] .window-controls {
 }
 .editor-section-tabs i {
   font-style: normal;
-  font-size: 9px;
+  font-size: 11px;
   background: #3a3a3a;
   padding: 1px 4px;
   border-radius: 4px;
@@ -1134,7 +1135,7 @@ html[data-desktop] .window-controls {
   display: flex;
   align-items: center;
   color: #777;
-  font-size: 10px;
+  font-size: 11px;
   border-right: 1px solid #292929;
   flex-shrink: 0;
   max-width: 250px;
@@ -1200,7 +1201,7 @@ html[data-desktop] .window-controls {
   justify-content: space-between;
   padding: 0 7px 0 12px;
   color: #888;
-  font-size: 10px;
+  font-size: 11px;
 }
 .explorer-heading > span {
   white-space: nowrap;
@@ -1223,7 +1224,7 @@ html[data-desktop] .window-controls {
   border-radius: 0;
   gap: 5px;
   color: #939393;
-  font-size: 10px;
+  font-size: 11px;
   white-space: nowrap;
 }
 .tree-row:hover {
@@ -1265,7 +1266,7 @@ html[data-desktop] .window-controls {
   align-items: center;
   gap: 5px;
   padding: 0 12px;
-  font-size: 10px;
+  font-size: 11px;
   color: #777;
   border-bottom: 1px solid #242424;
   overflow: hidden;
@@ -1278,7 +1279,7 @@ html[data-desktop] .window-controls {
 .breadcrumbs > button {
   margin-left: auto;
   gap: 4px;
-  font-size: 9px;
+  font-size: 11px;
   color: #aaa;
   flex-shrink: 0;
 }
@@ -1325,7 +1326,7 @@ html[data-desktop] .window-controls {
   gap: 7px;
   padding: 0 10px;
   border-bottom: 1px solid var(--border);
-  font-size: 10px;
+  font-size: 11px;
 }
 .review-header > span {
   flex: 1;
@@ -1358,7 +1359,7 @@ html[data-desktop] .window-controls {
 }
 .small {
   padding: 5px 8px;
-  font-size: 10px;
+  font-size: 11px;
   min-height: 26px;
   gap: 4px;
 }
@@ -1390,7 +1391,7 @@ html[data-desktop] .window-controls {
   align-items: center;
   gap: 7px;
   color: #888;
-  font-size: 10px;
+  font-size: 11px;
   padding: 0 12px;
   border-bottom: 1px solid #2a2a2a;
 }
@@ -1437,7 +1438,7 @@ html[data-desktop] .window-controls {
   gap: 10px;
   justify-content: space-between;
   padding: 9px 12px;
-  font-size: 10px;
+  font-size: 11px;
   color: #999;
 }
 .preview-caption span {
@@ -1468,7 +1469,7 @@ html[data-desktop] .window-controls {
   border-top: 1px solid #2b2b2b;
   background: #181818;
   padding: 0 12px;
-  font-size: 9px;
+  font-size: 11px;
   color: #737373;
   white-space: nowrap;
   overflow: hidden;
@@ -1480,7 +1481,7 @@ html[data-desktop] .window-controls {
   min-width: 0;
 }
 .statusbar button {
-  font-size: 9px;
+  font-size: 11px;
   color: #808080;
   gap: 5px;
 }
@@ -1632,7 +1633,7 @@ html[data-desktop] .window-controls {
 }
 .quick-open small {
   margin-left: auto;
-  font-size: 9px;
+  font-size: 11px;
   color: #747474;
   max-width: 65%;
   overflow: hidden;
@@ -1675,9 +1676,6 @@ html[data-desktop] .window-controls {
   .editor-section-tabs > button {
     padding: 0 7px;
     gap: 4px;
-  }
-  .network-button span {
-    display: none;
   }
   .brand {
     font-size: 12px;
@@ -1747,9 +1745,6 @@ html[data-desktop] .window-controls {
     max-width: 720px;
     padding: 12px 18px 10px;
   }
-  .network-button span {
-    display: inline;
-  }
   .explorer {
     width: 170px;
   }
@@ -1807,36 +1802,33 @@ html[data-desktop] .window-controls {
     min-height: 64px;
   }
   .model-button {
-    font-size: 9px;
+    font-size: 11px;
     gap: 4px;
   }
   .mode-button {
-    font-size: 9px;
+    font-size: 11px;
     gap: 4px;
     padding: 0 5px;
-  }
-  .network-button span {
-    display: none;
   }
   .composer-left {
     gap: 3px;
   }
   .composer-footnote {
-    font-size: 8px;
+    font-size: 11px;
   }
   .starter-actions {
     gap: 7px;
   }
   .starter-actions button {
     padding: 9px;
-    font-size: 10px;
+    font-size: 11px;
   }
   .empty-chat h1 {
     font-size: 20px;
   }
   .statusbar {
     padding: 0 9px;
-    font-size: 8px;
+    font-size: 11px;
   }
   .statusbar > div {
     gap: 7px;
@@ -1845,14 +1837,14 @@ html[data-desktop] .window-controls {
     display: none;
   }
   .statusbar button {
-    font-size: 8px;
+    font-size: 11px;
   }
   .explorer {
     width: 125px;
   }
   .editor-section-tabs > button {
     padding: 0 6px;
-    font-size: 9px;
+    font-size: 11px;
     gap: 4px;
   }
   .model-picker {
@@ -1902,10 +1894,6 @@ html[data-desktop] .window-controls {
   .send-button {
     width: 33px;
     height: 33px;
-  }
-  .network-button {
-    width: 29px;
-    height: 32px;
   }
   .mode-button {
     height: 30px;
@@ -1994,7 +1982,7 @@ html[data-desktop] .window-controls {
   margin-bottom: 8px;
 }
 .native-review > button:first-child {
-  font-size: 10px;
+  font-size: 11px;
   flex: 1 1 130px;
   min-width: 0;
   justify-content: flex-start;
@@ -2005,7 +1993,7 @@ html[data-desktop] .window-controls {
   text-overflow: ellipsis;
 }
 .native-review small {
-  font-size: 10px;
+  font-size: 11px;
   color: #999;
 }
 
@@ -2015,7 +2003,7 @@ html[data-desktop] .window-controls {
 
 .message-error time {
   display: block;
-  font-size: 10px;
+  font-size: 11px;
   opacity: 0.7;
   margin-top: 5px;
 }
@@ -2277,11 +2265,11 @@ html[data-desktop] .window-controls {
 .media-history small {
   display: block;
   margin-top: 5px;
-  font-size: 10px;
+  font-size: 11px;
   color: #777;
 }
 .media-job-status {
-  font-size: 10px;
+  font-size: 11px;
 }
 @media (max-width: 650px) {
   .media-header {
@@ -2734,10 +2722,6 @@ html[data-desktop] .window-controls {
 @media (max-width: 260px) {
   .library-top {
     align-items: flex-start;
-  }
-  .library-top nav button {
-    font-size: 11px;
-    padding: 5px 4px;
   }
   .library-search {
     margin: 8px;
@@ -3236,5 +3220,17 @@ html[data-desktop] .window-controls {
 @media (max-width: 650px) {
   .media-compare {
     grid-template-columns: 1fr;
+  }
+}
+/* The default sidebar width: keep the library tabs on one line. */
+@media (max-width: 300px) {
+  .library-top nav button {
+    font-size: 11px;
+    padding: 6px 4px;
+    white-space: nowrap;
+  }
+  /* The keyboard hint gives way to the model status. */
+  .composer-footnote > span + span {
+    display: none;
   }
 }

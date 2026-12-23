@@ -9,7 +9,6 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import crypto from "node:crypto";
 import { mediaDir } from "./media.mjs";
-import { state } from "./state.mjs";
 import { hardwareInfo, diskInfo } from "./hardware.mjs";
 import { modelStatus, getModel } from "./models.mjs";
 import { hub, small } from "./hub.mjs";
@@ -49,7 +48,7 @@ async function environment() {
 
 const unknown = (reason) => ({
   status: "unknown",
-  label: "Requirements unknown",
+  label: "Can’t tell if it will run",
   reason,
   estimated: true,
 });
@@ -89,7 +88,6 @@ async function metadata(repo, revision, task, inspectAll = false) {
   if (recent.get(key)?.until > Date.now()) return recent.get(key).value;
   const saved = hubConnected() ? null : await read(file, null);
   if (saved) return saved;
-  if (state.offline) throw Error("No saved media metadata");
   if (pending.has(key)) return pending.get(key);
   const operation = (async () => {
     const full = await (
@@ -306,12 +304,8 @@ export async function mediaLibrarySearch({
     ),
     file = path.join(root, "search", key + ".json");
   let record = hubConnected() ? null : await read(file, null);
-  if (state.offline) {
-    if (!record)
-      throw Error(
-        "No saved results. Installed models remain available offline.",
-      );
-  } else if (fresh || !record || Date.now() - record.fetchedAt > 60000) {
+  let cached = false;
+  if (fresh || !record || Date.now() - record.fetchedAt > 60000) {
     const tags =
       task === "image"
         ? ["text-to-image", "image-to-image"]
@@ -372,20 +366,24 @@ export async function mediaLibrarySearch({
     const errors = responses
       .filter((r) => r.status === "rejected")
       .map((r) => r.reason.message);
-    if (!unique.size && errors.length) throw Error(errors[0]);
-    const candidates = [...unique.values()].sort((a, b) =>
-      sort === "popular"
-        ? b.downloads - a.downloads
-        : Date.parse((sort === "updated" ? b.updatedAt : b.createdAt) || 0) -
-          Date.parse((sort === "updated" ? a.updatedAt : a.createdAt) || 0),
-    );
-    record = {
-      candidates,
-      errors,
-      fetchedAt: Date.now(),
-      hasMore: limit < 120 && more,
-    };
-    if (!hubConnected()) await write(file, record);
+    // Without a connection, show the last results for this search.
+    cached = !unique.size && errors.length > 0;
+    if (cached && !record) throw Error(errors[0]);
+    if (!cached) {
+      const candidates = [...unique.values()].sort((a, b) =>
+        sort === "popular"
+          ? b.downloads - a.downloads
+          : Date.parse((sort === "updated" ? b.updatedAt : b.createdAt) || 0) -
+            Date.parse((sort === "updated" ? a.updatedAt : a.createdAt) || 0),
+      );
+      record = {
+        candidates,
+        errors,
+        fetchedAt: Date.now(),
+        hasMore: limit < 120 && more,
+      };
+      if (!hubConnected()) await write(file, record);
+    }
   }
   const env = await environment(),
     entries = new Array(record.candidates.length);
@@ -415,8 +413,7 @@ export async function mediaLibrarySearch({
     errors: record.errors,
     fetchedAt: record.fetchedAt,
     source: "Hugging Face",
-    cached: !!state.offline,
-    offline: !!state.offline,
+    cached,
     scanned: entries.length,
     hasMore: record.hasMore,
     limit,

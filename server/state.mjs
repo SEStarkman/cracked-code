@@ -17,7 +17,8 @@ try {
 state ||= {
   version: 1,
   workspace: process.env.CRACKEDCODE_WORKSPACE || process.cwd(),
-  offline: false,
+  // The agent has no internet access until the user turns Web on.
+  offline: true,
   selectedModel: null,
   sessions: [],
 };

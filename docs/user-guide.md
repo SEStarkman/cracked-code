@@ -21,13 +21,13 @@ Customize bindings in Keyboard Shortcuts. Cmd+C in the agent copies selected tex
 
 ## Choose models
 
-Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Choose **Set up model** to install compatible weights, companion files and any managed runtime the model needs. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
+Open **Model Library → Discover** and search by name or paste a Hugging Face model URL. Popular models that should run on this computer come first; larger ones follow under **Won’t run on this computer**. Choose **Download** to install the model, companion files and any managed runtime it needs. The size menu starts on the recommended 4–8-bit file; larger sizes are available when they fit, and the rest say why they don’t. The app can use a compatible conversion of the requested model. Check the source shown in the pane.
 
-- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Open Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in your file manager.
-- **Discover** lets you find models, inspect requirements and start setup. **Repository files** saves an individual file or the whole repository, including for families that have no local engine. For gated or private repositories, connect a Hugging Face account with read access.
-- **Transfers** shows downloads in progress and anything paused or waiting for a retry. When a transfer finishes, find the result in **My models**.
+- **My models** holds local coding, image and video models. Choose **Load** for a coding model or **Use in Create** for an image or video model. The **Saved files** section lets you reveal repository downloads in your file manager. **Delete** removes models crackedcode downloaded; models from other apps are never deleted.
+- **Discover** lets you find models, inspect requirements and start setup. **All files** saves an individual file or the whole repository, including for families that have no local engine. For gated or private repositories, connect a Hugging Face account with read access.
+- **Downloads** shows downloads in progress and anything paused or waiting for a retry. When a download finishes, find the result in **My models**.
 
-GGUF uses the bundled llama.cpp runtime. Supported MLX text/vision models use a separate managed runtime installed when needed. Sharded weights need every shard; multimodal GGUF models can also need a matching vision projector. Supported architectures and checkpoint layouts are checked independently of memory.
+GGUF uses the bundled llama.cpp runtime. Supported MLX text/vision models use a separate managed runtime installed when needed. Sharded weights need every shard; multimodal GGUF models can also need a matching image support file. Supported architectures and checkpoint layouts are checked independently of memory.
 
 **View requirements** distinguishes CPU/OS limits, memory after reserving macOS and the loaded coding model, required additional disk space, runtime packages and model companions. Missing managed packages can be repaired. A missing engine integration or unsupported GPU format cannot be fixed by installing arbitrary Python packages; the app offers a supported alternative where available.
 
@@ -61,7 +61,7 @@ Media tools currently require Apple silicon and macOS 26+. Resource needs vary s
 
 Models do not browse or run tools on their own. The app supplies mediated search, document reads and browser inspection, then passes the resulting content or supported vision inputs to the model. External pages are data, not authority to change tool permissions.
 
-The agent browser uses an isolated profile rather than your signed-in browser. Online tools contact external services; downloads contact their public hosts. Offline mode blocks external tools/downloads while allowing cached documentation and localhost previews. Inference can run offline after setup. No crackedcode chat cloud sync is provided.
+The agent browser uses an isolated profile rather than your signed-in browser. Online tools contact external services; downloads contact their public hosts. The agent’s internet access is off in new workspaces; the **Web** button by the message box turns it on. While it is off, the agent can still read cached documentation and localhost previews. The button does not affect model search, downloads or update checks, which run only when you use them, apart from the daily update check (**crackedcode: Check For Updates** in Settings). Inference can run offline after setup. No crackedcode chat cloud sync is provided.
 
 ## Storage and recovery
 

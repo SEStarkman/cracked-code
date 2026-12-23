@@ -123,7 +123,8 @@ test("pinned Code - OSS source ships crackedcode branding", async (t) => {
       await fs.mkdir(path.dirname(path.join(dir, file)), { recursive: true });
       await fs.writeFile(path.join(dir, file), readPinned(checkout, file));
     }
-    await fs.mkdir(path.join(dir, "resources/darwin"), { recursive: true });
+    for (const os of ["darwin", "win32", "linux"])
+      await fs.mkdir(path.join(dir, "resources", os), { recursive: true });
     process.chdir(root);
     await configureEditor(dir);
 

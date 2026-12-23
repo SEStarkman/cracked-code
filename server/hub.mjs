@@ -1,12 +1,9 @@
 import { hubFetch, accessProblem } from "./hub-access.mjs";
 import crypto from "node:crypto";
-import { state } from "./state.mjs";
 const hash = (b) => crypto.createHash("sha256").update(b).digest("hex");
 export const urlFor = (repo, rev, name) =>
   `https://huggingface.co/${repo}/resolve/${rev}/${name.split("/").map(encodeURIComponent).join("/")}`;
 export async function hub(url, options = {}) {
-  if (state.offline)
-    throw Error("Offline: connect to browse or download models");
   const r = await hubFetch(url, {
     ...options,
     signal: AbortSignal.timeout(25000),

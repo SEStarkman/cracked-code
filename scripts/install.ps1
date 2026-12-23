@@ -62,12 +62,12 @@
     Write-Host "Building crackedcode. The first build takes a while."
     Run npm @("run", "desktop:install")
     if ($env:CRACKEDCODE_NO_START -eq "1") {
-      Write-Host "Installed crackedcode $release. Start it with: cd `"$dir`"; npm run desktop"
+      Write-Host "Installed crackedcode $release. Open it from the Start menu."
       return
     }
     Write-Host "Starting crackedcode"
     Run npm @("run", "desktop")
-    Write-Host "Installed crackedcode $release. Start it again later with: cd `"$dir`"; npm run desktop"
+    Write-Host "Installed crackedcode $release. Next time, open it from the Start menu."
   } finally {
     Pop-Location
   }

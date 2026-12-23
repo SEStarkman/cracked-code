@@ -988,6 +988,7 @@ function CodingWorkspace() {
         setStatus("");
         localStorage.removeItem("crackedcode.lastSession");
       }
+      if (m.command === "models-changed") refreshModels();
       if (m.command === "close-models") setLibrary(false);
       if (m.command === "model-loading") setLoadingModel(m.id || "");
       if (m.command === "select-model") {
@@ -1597,17 +1598,18 @@ function CodingWorkspace() {
                   className={
                     "network-button " + (boot?.offline ? "offline" : "")
                   }
+                  aria-pressed={!boot?.offline}
                   type="button"
                   title={
                     boot?.offline
-                      ? "Enable web tools"
-                      : "Switch to offline mode"
+                      ? "Let the agent use the internet"
+                      : "Stop the agent from using the internet"
                   }
                   onClick={toggleOffline}
                   disabled={busy}
                 >
                   {boot?.offline ? <WifiOff size={13} /> : <Globe size={13} />}
-                  <span>{boot?.offline ? "Offline" : "Web"}</span>
+                  <span>{boot?.offline ? "Web off" : "Web on"}</span>
                 </button>
                 {busy ? (
                   <button
@@ -1642,9 +1644,9 @@ function CodingWorkspace() {
                     ? "Installing MLX tools"
                     : "Loading model"
                 : activeModel === selectedModel && activeModel
-                  ? "Local model connected"
+                  ? "Model ready"
                   : chosen
-                    ? "Local inference"
+                    ? "Loads when you send"
                     : "Choose a local model"}
             </span>
             <span>

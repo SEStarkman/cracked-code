@@ -65,19 +65,27 @@ export const downloads = new Map();
 const fileId = (p) =>
   crypto.createHash("sha256").update(p).digest("hex").slice(0, 20);
 const exists = async (p) => !!(await fs.stat(p).catch(() => null));
+// The folder a library download was installed into, found through its receipt.
+async function installFolder(dir, root) {
+  while (dir !== root && dir.startsWith(root + path.sep)) {
+    if (await exists(path.join(dir, ".source.json"))) return dir;
+    dir = path.dirname(dir);
+  }
+  return null;
+}
+const modelRoots = () => [
+  ...(process.env.CRACKEDCODE_ISOLATED === "1"
+    ? []
+    : [
+        path.join(home, ".lmstudio/models"),
+        path.join(home, "Library/Application Support/StarkLabs/LocalModels"),
+        path.join(home, "Library/Application Support/crackedcode/models"),
+      ]),
+  modelsDir,
+];
 export async function discoverModels() {
-  const roots = [
-    ...(process.env.CRACKEDCODE_ISOLATED === "1"
-      ? []
-      : [
-          path.join(home, ".lmstudio/models"),
-          path.join(home, "Library/Application Support/StarkLabs/LocalModels"),
-          path.join(home, "Library/Application Support/crackedcode/models"),
-        ]),
-    modelsDir,
-  ];
   const found = [];
-  async function walk(dir, source, depth = 0) {
+  async function walk(dir, source, root, depth = 0) {
     if (depth > 5 || found.length > 150) return;
     for (const e of await fs
       .readdir(dir, { withFileTypes: true })
@@ -90,7 +98,7 @@ export async function discoverModels() {
         !e.name.startsWith("runtime-") &&
         e.name !== "cache"
       )
-        await walk(p, source, depth + 1);
+        await walk(p, source, root, depth + 1);
       else if (
         e.isFile() &&
         e.name.endsWith(".gguf") &&
@@ -133,9 +141,15 @@ export async function discoverModels() {
           filename: e.name,
           path: p,
           format: "GGUF",
-          size: stat.size,
+          size: weightBytes,
           ...assessment,
           source,
+          deletable:
+            source === "crackedcode" &&
+            !!(
+              (await installFolder(dir, root)) ||
+              (await exists(p + ".source.json"))
+            ),
           projector: projector ? path.join(dir, projector) : null,
         });
       } else if (e.name === "config.json") {
@@ -155,11 +169,13 @@ export async function discoverModels() {
             path: dir,
             source,
             ...model,
+            deletable:
+              source === "crackedcode" && !!(await installFolder(dir, root)),
           });
       }
     }
   }
-  for (const root of new Set(roots))
+  for (const root of new Set(modelRoots()))
     await walk(
       root,
       root.includes(".lmstudio")
@@ -167,6 +183,7 @@ export async function discoverModels() {
         : root.includes("StarkLabs")
           ? "Stark Labs"
           : "crackedcode",
+      root,
     );
   found.sort(
     (a, b) =>
@@ -200,6 +217,42 @@ export async function getModel(id) {
       m.unavailable || "Estimated model memory exceeds system memory",
     );
   return m;
+}
+// Deletes a model crackedcode downloaded. Files from other apps, or copied in
+// by hand, are left alone.
+export async function deleteModel(id) {
+  const m = (await discoverModels()).find((m) => m.id === id);
+  if (!m) throw Error("This model is already deleted.");
+  if (!m.deletable)
+    throw Error(
+      "crackedcode did not download this model, so it can’t delete it.",
+    );
+  if (loading) throw Error("Wait for the model to finish loading.");
+  if (active?.id === id) await stopModel();
+  const root = modelRoots().find((r) => m.path.startsWith(r + path.sep));
+  const folder = await installFolder(
+    m.format === "MLX" ? m.path : path.dirname(m.path),
+    root,
+  );
+  if (folder) await fs.rm(folder, { recursive: true, force: true });
+  else
+    for (const file of [m.path, m.path + ".source.json"])
+      await fs.rm(file, { force: true });
+  // Drop the publisher folder once it is empty.
+  let parent = path.dirname(folder || m.path);
+  while (
+    parent !== root &&
+    (await fs.rmdir(parent).then(
+      () => true,
+      () => false,
+    ))
+  )
+    parent = path.dirname(parent);
+  if (state.selectedModel === id) {
+    state.selectedModel = null;
+    persist();
+  }
+  await discoverModels();
 }
 async function runtime() {
   const h = assessHardware(hardwareInfo(), 0);
@@ -419,8 +472,6 @@ export async function loadModel(id) {
   }
 }
 async function beginDownload(repo, f) {
-  if (state.offline)
-    throw new Error("Downloads are unavailable in offline mode");
   if (
     !validHubRepo(repo) ||
     typeof f.filename !== "string" ||
@@ -462,7 +513,6 @@ async function beginDownload(repo, f) {
             AbortSignal.timeout(2 * 60 * 60 * 1000),
           ]),
           onProgress: (received, status) => {
-            if (state.offline) controller.abort();
             item.received = received;
             item.status = status;
           },
