@@ -13,11 +13,14 @@ jobs:
   source:
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      version: ${{ steps.release.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          fetch-depth: 2
+          # A push can contain several commits. Compare against its original base.
+          fetch-depth: ${{ github.event_name == 'push' && '0' || '2' }}
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
@@ -41,6 +44,21 @@ jobs:
           npm test
           wait "$format"
           wait "$build"
+      - name: Detect a stable version bump
+        id: release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'JS' >> "$GITHUB_OUTPUT"
+          import { execFileSync } from "node:child_process";
+          import { compareVersions } from "./server/release-check.mjs";
+          const versionAt = ref => JSON.parse(execFileSync("git", ["show", ref + ":package.json"], { encoding: "utf8" })).version;
+          const current = versionAt(process.env.GITHUB_SHA);
+          if (compareVersions(current, versionAt(process.env.BEFORE)) > 0) console.log("version=" + current);
+          JS
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -58,3 +76,34 @@ jobs:
           tar -xzf "$RUNNER_TEMP/gitleaks.tar.gz" -C "$RUNNER_TEMP" gitleaks
       - name: Scan complete available history
         run: '"$RUNNER_TEMP/gitleaks" git . --log-opts="--all --full-history" --redact=100 --ignore-gitleaks-allow --no-banner'
+  publish:
+    needs: [source, secrets]
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && needs.source.outputs.version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the tested source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          set -euo pipefail
+          # A delayed retry must never replace a newer release.
+          current=$(gh api "repos/$GH_REPO/contents/package.json?ref=main" --jq '.content | @base64d | fromjson | .version')
+          if [[ "$current" != "$VERSION" ]]; then
+            echo "main now targets another version. Skipping $VERSION."
+            exit 0
+          fi
+          tag="v$VERSION"
+          existing=$(git ls-remote --tags "https://github.com/$GH_REPO.git" "refs/tags/$tag" "refs/tags/$tag^{}" | tail -1 | cut -f1)
+          if [[ -n "$existing" && "$existing" != "$GITHUB_SHA" ]]; then
+            echo "Release tag already points to another commit"; exit 1
+          fi
+          if gh release view "$tag" >/dev/null 2>&1; then
+            test "$(gh release view "$tag" --json targetCommitish --jq .targetCommitish)" = "$GITHUB_SHA"
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "crackedcode $VERSION" --generate-notes
+          fi
