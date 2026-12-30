@@ -390,8 +390,6 @@ export async function loadModel(id) {
             ? "99"
             : "0",
           "--jinja",
-          "--chat-template-kwargs",
-          '{"enable_thinking":false}',
           "--n-predict",
           "6144",
         ];

@@ -1,3 +1,34 @@
+// A template may reject even a low effort when thinking is disabled.
+// Only request one control the active template advertises. Unknown templates
+// (including future model families) keep the runtime's own defaults.
+function reasoningOptions(props, withTools) {
+  const templates = props.chat_template;
+  const template =
+    (withTools && (props.chat_template_tool_use || templates?.tool_use)) ||
+    templates?.default ||
+    templates;
+  if (typeof template !== "string") return;
+  if (/\benable_thinking\b/.test(template)) return { enable_thinking: false };
+  if (!/\breasoning_effort\b/.test(template)) return;
+  // Values can be declared separately (e.g. an effort_map) or inline.
+  const effort = template
+    .split(/%}|}}/)
+    .filter((statement) => /(?:\b|_)effort(?:\b|_)/.test(statement));
+  if (effort.some((s) => /['"]off['"]/.test(s)))
+    return { reasoning_effort: "off" };
+  if (effort.some((s) => /['"]low['"]/.test(s)))
+    return { reasoning_effort: "low" };
+}
+
+export function rejectsReasoning(status, message) {
+  return (
+    [400, 422, 500].includes(status) &&
+    /enable_thinking|reasoning[_ ]effort|chat_template_kwargs|thinking (settings|mode|is (required|disabled|unsupported))/i.test(
+      message,
+    )
+  );
+}
+
 // Count the actual templated prompt, including tool schemas, with the loaded runtime.
 export async function fitContext(
   endpoint,
@@ -14,13 +45,29 @@ export async function fitContext(
       ...(body ? { body: JSON.stringify(body) } : {}),
       signal,
     });
-    if (!r.ok)
+    if (!r.ok) {
+      if (route === "/apply-template") {
+        if (templateKwargs && rejectsReasoning(r.status, await r.text())) {
+          // Use defaults for this measurement, all trimming passes and generation.
+          templateKwargs = undefined;
+          return json(route, { ...body, chat_template_kwargs: undefined });
+        }
+        throw new Error(
+          "The model's chat template could not format this conversation. Try another model.",
+        );
+      }
       throw new Error(
-        "Cannot measure model context. Reload the model and try again.",
+        route === "/props"
+          ? "Cannot read the model's context capacity. Reload the model and try again."
+          : "The runtime could not count the tokens in this conversation.",
       );
+    }
     return r.json();
   }
   const props = await json("/props");
+  let templateKwargs = options.useTemplateDefaults
+    ? undefined
+    : reasoningOptions(props, tools.length > 0);
   const contextTokens = props.default_generation_settings?.n_ctx;
   if (!Number.isInteger(contextTokens) || contextTokens < 1024)
     throw new Error("The runtime did not report its context capacity.");
@@ -81,9 +128,9 @@ export async function fitContext(
     const current = kept.flat();
     const { prompt, tokens: measuredTokens } = await json("/apply-template", {
       messages: current,
-      tools,
-      tool_choice: "auto",
-      chat_template_kwargs: { enable_thinking: false, reasoning_effort: "low" },
+      tools: tools.length ? tools : undefined,
+      tool_choice: tools.length ? "auto" : undefined,
+      chat_template_kwargs: templateKwargs,
     });
     if (typeof prompt !== "string")
       throw new Error("The runtime could not format this conversation.");
@@ -130,6 +177,7 @@ export async function fitContext(
     );
   return {
     messages: kept.flat(),
+    templateKwargs,
     inputTokens,
     outputTokens,
     contextTokens,

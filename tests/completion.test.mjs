@@ -42,8 +42,8 @@ async function runtime(fn, check) {
   const server = http.createServer(async (req, res) => {
     let text = "";
     for await (const b of req) text += b;
-    requests.push(JSON.parse(text));
-    fn(req, res, requests.length);
+    requests.push(text ? JSON.parse(text) : {});
+    fn(req, res, requests.length, requests.at(-1));
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
@@ -57,6 +57,127 @@ function stream(res, body) {
   res.writeHead(200, { "Content-Type": "text/event-stream" });
   res.end(body);
 }
+// Simulate both GGUF and MLX template metadata without depending on a model name.
+async function templatedChat(template, reject = () => {}) {
+  const formats = [],
+    generations = [],
+    budgets = [];
+  await runtime(
+    (req, res, n, body) => {
+      if (req.url === "/props")
+        return res.end(
+          JSON.stringify({
+            default_generation_settings: { n_ctx: 8192 },
+            chat_template: template,
+          }),
+        );
+      if (req.url === "/tokenize")
+        return res.end(
+          JSON.stringify({ tokens: Array(body.content.length).fill(1) }),
+        );
+      const format = req.url === "/apply-template";
+      const options = body.chat_template_kwargs;
+      (format ? formats : generations).push(options);
+      const message = reject(req.url, options);
+      if (message) {
+        res.writeHead(500);
+        return res.end(JSON.stringify({ error: { message } }));
+      }
+      if (format)
+        return res.end(
+          JSON.stringify({
+            prompt: options ? "short" : "a longer default prompt",
+          }),
+        );
+      stream(res, chunk({ content: "ok" }) + chunk({}, "stop"));
+    },
+    async (endpoint) => {
+      const reply = await completion(
+        endpoint,
+        [{ role: "user", content: "hello" }],
+        tools,
+        new AbortController().signal,
+        () => {},
+        undefined,
+        { fitContext: true, onBudget: (b) => budgets.push(b) },
+      );
+      assert.equal(reply.content, "ok");
+    },
+  );
+  assert.equal(budgets.length, 1);
+  assert.ok(!("templateKwargs" in budgets[0]));
+  return { formats, generations, inputTokens: budgets[0].inputTokens };
+}
+
+test("measurement and generation use one compatible reasoning control or the template defaults", async () => {
+  for (const [template, expected] of [
+    [
+      "{% if not enable_thinking and reasoning_effort == 'low' %}",
+      { enable_thinking: false },
+    ],
+    [
+      "{% if reasoning_effort in ['high', 'low'] %}",
+      { reasoning_effort: "low" },
+    ],
+    [
+      {
+        default: "{{ messages }}",
+        tool_use: "{% if reasoning_effort == 'off' %}",
+      },
+      { reasoning_effort: "off" },
+    ],
+    [
+      "{% set effort_map = { 'low': 0.2, 'high': 0.9 } %}{{ effort_map[reasoning_effort] }}",
+      { reasoning_effort: "low" },
+    ],
+    ["{% set tools_mode = 'off' %}{{ reasoning_effort }}", undefined],
+    ["{{ future_reasoning_setting }}", undefined],
+    [undefined, undefined],
+  ]) {
+    const { formats, generations } = await templatedChat(template);
+    assert.deepEqual(formats, [expected]);
+    assert.deepEqual(generations, formats);
+  }
+});
+
+test("a rejected reasoning option falls back once and counts the actual default prompt before streaming", async () => {
+  for (const route of ["/apply-template", "/v1/chat/completions"]) {
+    const option = { enable_thinking: false };
+    const result = await templatedChat(
+      "{{ enable_thinking }}",
+      (url, kwargs) =>
+        url === route && kwargs
+          ? "Jinja Exception: Conflicting thinking settings"
+          : undefined,
+    );
+    assert.deepEqual(result.formats, [option, undefined]);
+    assert.deepEqual(
+      result.generations,
+      route === "/apply-template" ? [undefined] : [option, undefined],
+    );
+    assert.equal(result.inputTokens, "a longer default prompt".length);
+  }
+});
+
+test("template errors stay private and only a reasoning rejection gets one retry", async () => {
+  for (const [message, expected] of [
+    ["enable_thinking is invalid", 2],
+    ["user roles out of order", 1],
+  ]) {
+    let count = 0;
+    await assert.rejects(
+      templatedChat("{{ enable_thinking }}", () => {
+        count++;
+        return message + " PRIVATEDETAIL";
+      }),
+      (e) =>
+        e.message.includes("chat template") &&
+        !e.message.includes("PRIVATEDETAIL"),
+    );
+    assert.equal(count, expected);
+  }
+});
+
 test("runtime parser 500 is retried once; quotes and newlines survive intact", async () => {
   await runtime(
     (req, res, n) => {
