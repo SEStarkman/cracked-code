@@ -1,29 +1,10 @@
 name: Desktop source release
 on:
-  pull_request:
-    paths:
-      [
-        "package.json",
-        "package-lock.json",
-        ".node-version",
-        "workbench/source.json",
-        "workbench/assets.json",
-        "workbench/source-probe.cjs",
-        "workbench/icon.*",
-        "scripts/source-*.mjs",
-        "scripts/app-launcher.mjs",
-        "scripts/node-support.mjs",
-        "scripts/workbench-manifest.mjs",
-        "scripts/native-build-needed.mjs",
-        ".github/workflows/source-release.yml",
-      ]
   push:
     branches: [main]
     paths: ["package.json"]
   workflow_dispatch:
-concurrency:
-  group: desktop-source-${{ github.event.pull_request.number || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+concurrency: desktop-source-${{ github.sha }}
 permissions:
   contents: read
 jobs:
@@ -32,7 +13,6 @@ jobs:
     outputs:
       release: ${{ steps.version.outputs.release }}
       version: ${{ steps.version.outputs.version }}
-      build: ${{ steps.version.outputs.build }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -42,7 +22,6 @@ jobs:
         shell: bash
         env:
           BEFORE: ${{ github.event.before }}
-          BASE: ${{ github.event.pull_request.base.sha }}
         run: |
           version=$(node -p "require('./package.json').version")
           node -e "const v=process.argv[1]; if ([require('./workbench/package.json').version,require('./package-lock.json').version].some(x=>x!==v)) process.exit(1)" "$version"
@@ -50,22 +29,22 @@ jobs:
           if [[ "$GITHUB_EVENT_NAME" == push ]]; then
             previous=$(git show "$BEFORE:package.json" | node -p "JSON.parse(require('fs').readFileSync(0)).version")
             node --input-type=module -e "import {compareVersions} from './server/release-check.mjs'; console.log('release='+(compareVersions(process.argv[1],process.argv[2])>0))" "$version" "$previous" >> "$GITHUB_OUTPUT"
-          elif [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
-            # A version bump alone is built on main before it is published.
-            node scripts/native-build-needed.mjs "$BASE" >> "$GITHUB_OUTPUT"
           fi
   native:
     needs: version
-    if: >-
-      github.event_name == 'workflow_dispatch' ||
-      (github.event_name == 'push' && needs.version.outputs.release == 'true') ||
-      (github.event_name == 'pull_request' && needs.version.outputs.build == 'true')
-    # Pull requests build on the two fastest platforms. Every platform still
-    # builds on main before a release is published, and on manual runs.
+    if: github.event_name == 'workflow_dispatch' || needs.version.outputs.release == 'true'
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-24.04","macos-15"]' || '["macos-15-intel","macos-15","windows-2025","windows-11-arm","ubuntu-24.04","ubuntu-24.04-arm"]') }}
+        os:
+          [
+            macos-15-intel,
+            macos-15,
+            windows-2025,
+            windows-11-arm,
+            ubuntu-24.04,
+            ubuntu-24.04-arm,
+          ]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     # In-app updates build under paths with spaces (macOS "Application Support"),

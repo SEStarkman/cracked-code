@@ -59,6 +59,5 @@ jobs:
             gh pr edit runtime-update --title "Update llama.cpp runtime to $TAG ($next)" --body "$SUMMARY. Merging publishes $next."
           fi
           # Pull requests opened with the workflow token don't trigger other
-          # workflows, so start the required checks and native builds here.
+          # workflows, so start the required PR checks here.
           gh workflow run checks.yml --ref runtime-update
-          gh workflow run source-release.yml --ref runtime-update

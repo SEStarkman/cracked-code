@@ -11,6 +11,22 @@ import {
   qualifiedRelease,
   releaseFeed,
 } from "../server/release-check.mjs";
+
+test("the app, lockfile and manual install point to one stable release", async () => {
+  const read = (name) =>
+    fs.readFile(new URL("../" + name, import.meta.url), "utf8");
+  const { version } = JSON.parse(await read("package.json"));
+  const lock = JSON.parse(await read("package-lock.json"));
+  const extension = JSON.parse(await read("workbench/package.json"));
+  assert.equal(qualifiedRelease(release(version)).version, version);
+  assert.equal(extension.version, version);
+  assert.equal(lock.version, version);
+  assert.equal(lock.packages[""].version, version);
+  assert.ok(
+    (await read("README.md")).includes(`git clone --branch v${version} `),
+  );
+});
+
 function release(version = "0.13.0") {
   const repo = "https://github.com/SEStarkman/cracked-code";
 

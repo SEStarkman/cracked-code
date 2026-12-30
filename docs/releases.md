@@ -24,11 +24,28 @@ The installer adds crackedcode to Applications (macOS), the Start menu (Windows)
 
 ## Publish a version
 
-1. Run `npm run release:version -- X.Y.Z` on a branch, using a higher stable version.
-2. Open a pull request. Merging needs the `source` and `secrets` checks. When a pull request changes build inputs (the source-build scripts, pinned assets, Node version or dependencies), it also builds on Linux x64 and Apple-silicon macOS; check those results before merging. Every target builds in step 3. A version bump alone skips that build, because step 3 runs it. CI caches the compiled editor and recompiles it when its pin, patches, icons or Node version change; the rest of the build and its tests always run.
-3. On a version bump, GitHub Actions builds that exact main commit on the native desktop targets. After qualification, it creates a stable `vX.Y.Z` release pointing to the tested commit. Ordinary commits do not create releases. Users install from Git source.
+1. Fetch `origin/main` and tags. Choose an unused stable version higher than the one on `main`. Use a patch bump for a fix. On the feature branch, run `npm run release:version -- X.Y.Z` with the actual version. Commit `package.json`, `workbench/package.json`, `package-lock.json` and the README install tag with the change.
+2. Open one PR against `main`. The required `source` and `secrets` jobs run in parallel. Source checks formatting, types, versions, tests and the production build. PRs changing only Markdown under `docs/` run formatting and secret scanning. Installer changes also get ShellCheck and a PowerShell syntax check.
+3. After approval and passing checks, merge the PR. A higher version starts [Desktop source release](../.github/workflows/source-release.yml) on that exact commit. It builds and tests macOS, Linux and Windows on x64 and arm64, including local inference where memory permits. Only after all six targets and the main source and secret checks pass does GitHub Actions create the stable `vX.Y.Z` tag and source release. Ordinary merges and manual workflow runs never publish.
+4. Verify the [latest release](https://github.com/SEStarkman/cracked-code/releases/latest) before announcing it. Run the commands below from the repository with the actual version and compare both commit IDs with the tested `main` SHA. The first command must return the expected tag and commit. The updater rejects a branch name in place of a commit.
 
-The desktop checks the public GitHub release feed once a day while online. **Install and restart** fetches the tag into a separate checkout, verifies its commit and version, rebuilds and tests it, then restarts. The reminder repeats daily until you update, and the status bar shows **Update available** or, once a build is ready, **Restart to update**. **crackedcode: Check for Updates** in the command palette runs a manual check.
+```sh
+gh api repos/SEStarkman/cracked-code/releases/latest --jq '[.tag_name, .target_commitish]'
+git fetch origin tag vX.Y.Z
+git rev-parse 'vX.Y.Z^{commit}'
+```
+
+In an older source install with a disposable profile, run **crackedcode: Check for Updates** from the command palette. Confirm the version and **Install and restart** action. Online installations check daily by default. The updater fetches the tag into a separate checkout, checks its commit and version, builds and tests it locally, then restarts. A failed build leaves the current installation active.
+
+### If a release stalls
+
+Open the run for the merge commit in GitHub Actions. If a runner timed out in the queue, retry that job in the original run. If the source or secret check was still pending when publication ran, wait for both to pass and retry the publish job. For a code failure, fix it on a branch and use a higher version in the next PR. Never move a tag or bypass a failed check.
+
+### Optional native checks
+
+Run **Desktop source release** manually on a branch to test all six targets before merge. **Install scripts** runs the one-line installers against the latest release on the affected platforms when their scripts change on `main`, or on all three platforms when started manually.
+
+## Platform support
 
 GGUF coding uses a native CPU runtime on Intel Macs, Windows and Linux. Apple silicon also supports Metal and MLX. Native image/video generation requires Apple silicon and its supported macOS version. Shell execution by the agent requires the macOS sandbox. On other desktop targets use the editor terminal to run commands yourself.
 
