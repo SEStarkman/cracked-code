@@ -196,7 +196,12 @@ test("source updater builds only the selected tag, outside the original checkout
   );
   await fs.writeFile(
     path.join(repo, "scripts/source-install.mjs"),
-    `import fs from 'node:fs';import path from 'node:path';if(process.env.FAIL_BUILD)process.exit(2);fs.writeFileSync(path.join(process.env.CRACKEDCODE_SOURCE_HOME,'built'),process.cwd());`,
+    `import fs from 'node:fs';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
+execFileSync('git', ['rev-parse', '--verify', 'HEAD']);
+if (process.env.FAIL_BUILD) process.exit(2);
+fs.writeFileSync(path.join(process.env.CRACKEDCODE_SOURCE_HOME, 'built'),process.cwd());`,
   );
   git("add", ".");
   git(
@@ -220,12 +225,23 @@ test("source updater builds only the selected tag, outside the original checkout
   });
   await fs.writeFile(path.join(home, "current.json"), receipt);
   await fs.writeFile(path.join(repo, "package.json"), "uncommitted local edit");
+  // Route the public release URL to the fixture using a normal Git config file.
+  const config = path.join(root, "gitconfig");
+  git(
+    "config",
+    "--file",
+    config,
+    "url." + pathToFileURL(repo).href + ".insteadOf",
+    "https://github.com/SEStarkman/cracked-code.git",
+  );
   const env = {
     ...process.env,
     CRACKEDCODE_SOURCE_HOME: home,
+    GIT_CONFIG_GLOBAL: config,
+    // A GUI launch can drop empty values while keeping the numbered keys.
     GIT_CONFIG_COUNT: "1",
-    GIT_CONFIG_KEY_0: "url." + pathToFileURL(repo).href + ".insteadOf",
-    GIT_CONFIG_VALUE_0: "https://github.com/SEStarkman/cracked-code.git",
+    GIT_CONFIG_KEY_0: "credential.helper",
+    GIT_CONFIG_VALUE_0: undefined,
   };
   const update = (sha, extra = {}) =>
     spawnSync(
@@ -269,6 +285,8 @@ test(
       editor,
       `#!/usr/bin/env node
 import fs from "node:fs";
+import { execFileSync } from "node:child_process";
+execFileSync("git", ["config", "--list", "--name-only"], {stdio: "ignore"});
 fs.writeFileSync(process.env.QA_LAUNCHED, JSON.stringify({args:process.argv.slice(2), nodeMode:process.env.ELECTRON_RUN_AS_NODE || null}));
 `,
       { mode: 0o755 },
@@ -288,6 +306,9 @@ fs.writeFileSync(process.env.QA_LAUNCHED, JSON.stringify({args:process.argv.slic
           CRACKEDCODE_SOURCE_HOME: root,
           CRACKEDCODE_ISOLATED: "1",
           ELECTRON_RUN_AS_NODE: "1",
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "credential.helper",
+          GIT_CONFIG_VALUE_0: undefined,
           QA_LAUNCHED: record,
         },
       },

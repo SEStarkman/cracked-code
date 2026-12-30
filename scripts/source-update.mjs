@@ -13,6 +13,15 @@ import {
 } from "./source-paths.mjs";
 import { placeMacApp } from "./app-launcher.mjs";
 
+// This helper runs in its own process. The editor can inherit Git overrides
+// with missing empty values, which makes every Git command fail before cloning.
+// Keep normal Git config files, but isolate the build and relaunch from these
+// process-only overrides.
+for (const name of Object.keys(process.env)) {
+  if (/^GIT_CONFIG_(COUNT|KEY_\d+|VALUE_\d+|PARAMETERS)$/i.test(name))
+    delete process.env[name];
+}
+
 const [mode, value, argument] = process.argv.slice(2);
 const root = installRoot();
 const installed = await readInstalled(root);

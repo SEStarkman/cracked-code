@@ -26,7 +26,7 @@ The installer adds crackedcode to Applications (macOS), the Start menu (Windows)
 
 1. Fetch `origin/main` and tags. Choose an unused stable version higher than the one on `main`. Use a patch bump for a fix. On the feature branch, run `npm run release:version -- X.Y.Z` with the actual version. Commit `package.json`, `workbench/package.json`, `package-lock.json` and the README install tag with the change.
 2. Open one PR against `main`. The required `source` and `secrets` jobs run in parallel. Source checks formatting, types, versions, tests and the production build. PRs changing only Markdown under `docs/` run formatting and secret scanning. Installer changes also get ShellCheck and a PowerShell syntax check.
-3. After approval and passing checks, merge the PR. A higher version starts [Desktop source release](../.github/workflows/source-release.yml) on that exact commit. It builds and tests macOS, Linux and Windows on x64 and arm64, including local inference where memory permits. Only after all six targets and the main source and secret checks pass does GitHub Actions create the stable `vX.Y.Z` tag and source release. Ordinary merges and manual workflow runs never publish.
+3. After approval and passing checks, merge the PR. [Source checks](../.github/workflows/checks.yml) runs again on the exact `main` commit. For a version increase, its `publish` job waits for `source` and `secrets`, then creates the stable `vX.Y.Z` tag and GitHub Release. Users compile that source locally. Ordinary merges and manual workflow runs never publish.
 4. Verify the [latest release](https://github.com/SEStarkman/cracked-code/releases/latest) before announcing it. Run the commands below from the repository with the actual version and compare both commit IDs with the tested `main` SHA. The first command must return the expected tag and commit. The updater rejects a branch name in place of a commit.
 
 ```sh
@@ -39,11 +39,15 @@ In an older source install with a disposable profile, run **crackedcode: Check f
 
 ### If a release stalls
 
-Open the run for the merge commit in GitHub Actions. If a runner timed out in the queue, retry that job in the original run. If the source or secret check was still pending when publication ran, wait for both to pass and retry the publish job. For a code failure, fix it on a branch and use a higher version in the next PR. Never move a tag or bypass a failed check.
+Check **Source checks** for the merge commit. Retry a transient failure in the original run. For a code failure, fix it on a branch and use a higher version in the next PR. Never move a release tag. The app continues to offer the last published release until the new one is live.
 
-### Optional native checks
+If an older app reports `missing config value GIT_CONFIG_VALUE_0`, fully quit the editor and reopen it from the system app menu or Finder. Run **crackedcode: Check for Updates** again. The installed version handles the download, so this can be necessary once to receive the updater fix.
 
-Run **Desktop source release** manually on a branch to test all six targets before merge. **Install scripts** runs the one-line installers against the latest release on the affected platforms when their scripts change on `main`, or on all three platforms when started manually.
+### Native checks
+
+Before merging installer or runtime changes, test a disposable install locally or run [Native desktop tests](../.github/workflows/native.yml) from the Actions tab on the branch. It checks macOS, Linux and Windows on x64 and arm64, including local inference where memory permits. Review the results separately. A missing runner cannot hold up source publication.
+
+**Install scripts** runs the one-line installers against the latest release on the affected platforms when their scripts change on `main`, or on all three platforms when started manually.
 
 ## Platform support
 

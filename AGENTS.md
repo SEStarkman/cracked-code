@@ -30,8 +30,9 @@ See [docs/architecture.md](docs/architecture.md). In `server/vendor/ltx/` keep o
 Follow [Publish a version](docs/releases.md#publish-a-version). crackedcode distributes source through GitHub Releases. Do not use Concourse, upload binaries or manually push release tags.
 
 1. For a release, run `npm run release:version -- X.Y.Z` with a higher unused stable version on the feature branch. Include the app, extension, lockfile and README changes in the same PR. Run the checks above. Skip the bump for ordinary changes.
-2. If asked for a PR, leave it open for review. When authorized to merge, wait for the checks and merge into `main`. A version bump triggers **Desktop source release** on the merge commit.
-3. Before reporting an update live, verify that all six native builds and publication passed, that the latest stable release and tag match the tested commit, and that an older isolated install offers **Install and restart**.
+2. For installer or runtime changes, test an isolated native install locally or run **Native desktop tests** on the branch. Record which platforms you verified. If asked for a PR, leave it open for review.
+3. When authorized, merge after the PR checks pass. On a version bump, **Source checks** publishes the tested `main` commit after `source` and `secrets` pass. Native runners are independent of publication.
+4. Before announcing the update, verify that the latest stable release and tag match the tested SHA and that an older isolated install offers **Install and restart**.
 
 ## Models and agent runs
 
