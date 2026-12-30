@@ -98,6 +98,8 @@ async function attempt(
         },
       )
     : { messages, outputTokens: retry ? 6144 : 4096 };
+  if (options.maxTokens !== undefined)
+    budget.outputTokens = Math.min(options.maxTokens, budget.outputTokens);
   try {
     response = await fetch(endpoint + "/v1/chat/completions", {
       method: "POST",
@@ -113,7 +115,7 @@ async function attempt(
         parallel_tool_calls: false,
         stream: true,
         max_tokens: budget.outputTokens,
-        temperature: retry ? 0 : 0.2,
+        temperature: retry ? 0 : (options.temperature ?? 0.2),
         chat_template_kwargs: templateKwargs,
       }),
       signal: requestSignal,

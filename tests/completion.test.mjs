@@ -400,8 +400,12 @@ test("final synthesis omits tool schemas and tool choice from the runtime reques
         [],
         new AbortController().signal,
         () => {},
+        undefined,
+        { temperature: 0, maxTokens: 128 },
       );
       assert.equal(result.content, "Observed findings");
+      assert.equal(requests[0].temperature, 0);
+      assert.equal(requests[0].max_tokens, 128);
       assert.equal(requests[0].tools, undefined);
       assert.equal(requests[0].tool_choice, undefined);
     },
