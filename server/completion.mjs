@@ -73,17 +73,34 @@ function validateCalls(calls, tools) {
       );
   }
 }
+function watchProgress(signal, idleMs = 180_000) {
+  const stalled = new AbortController();
+  let timer;
+  function arm(extra = 0) {
+    clearTimeout(timer);
+    timer = setTimeout(() => stalled.abort(), idleMs + extra);
+    timer.unref();
+  }
+  arm();
+  return {
+    signal: AbortSignal.any([signal, stalled.signal]),
+    arm,
+    refresh: () => timer.refresh(),
+    stop: () => clearTimeout(timer),
+  };
+}
+
 async function attempt(
   endpoint,
   messages,
   tools,
-  signal,
+  watch,
   emit,
   retry,
   options,
   forcedChunk,
 ) {
-  const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(180000)]);
+  const requestSignal = watch.signal;
   let response;
   const { templateKwargs, ...budget } = options.fitContext
     ? await fitContext(
@@ -94,12 +111,52 @@ async function attempt(
         retry ? 6144 : 4096,
         {
           currentUser: options.currentUser,
+          contextTokens: options.contextTokens,
+          onMeasured: watch.refresh,
           useTemplateDefaults: options.useTemplateDefaults,
         },
       )
     : { messages, outputTokens: retry ? 6144 : 4096 };
   if (options.maxTokens !== undefined)
     budget.outputTokens = Math.min(options.maxTokens, budget.outputTokens);
+  // Some backends do not stream prompt processing. Allow extra time for
+  // large inputs until the first real progress event, then enforce idle time.
+  watch.arm(Math.min(900_000, (budget.inputTokens || 0) * 10));
+  let prefill = true;
+  let processed = 0,
+    generated = 0,
+    lastReport = -Infinity;
+  function progress(obj, delta) {
+    const prompt =
+      obj.prompt_tokens_processed ?? obj.prompt_progress?.processed;
+    const output = obj.generated_tokens;
+    const promptAdvanced =
+      Number.isSafeInteger(prompt) &&
+      prompt > processed &&
+      prompt <= budget.inputTokens;
+    const generatedMore =
+      Number.isSafeInteger(output) &&
+      output > generated &&
+      output <= budget.outputTokens;
+    const fragment =
+      [delta.content, delta.reasoning_content, delta.reasoning].some(
+        (v) => typeof v === "string" && v.length,
+      ) ||
+      delta.tool_calls?.some((t) => t.function?.name || t.function?.arguments);
+    if (!promptAdvanced && !generatedMore && !fragment) return;
+    if (prefill) {
+      watch.arm();
+      prefill = false;
+    } else watch.refresh();
+    if (generatedMore && !generated) lastReport = -Infinity;
+    if (promptAdvanced) processed = prompt;
+    if (generatedMore) generated = output;
+    const now = performance.now();
+    if ((promptAdvanced || generatedMore) && now - lastReport >= 500) {
+      options.onProgress?.({ processed, generated });
+      lastReport = now;
+    }
+  }
   try {
     response = await fetch(endpoint + "/v1/chat/completions", {
       method: "POST",
@@ -114,6 +171,7 @@ async function attempt(
             : "auto",
         parallel_tool_calls: false,
         stream: true,
+        return_progress: true,
         max_tokens: budget.outputTokens,
         temperature: retry ? 0 : (options.temperature ?? 0.2),
         chat_template_kwargs: templateKwargs,
@@ -121,11 +179,7 @@ async function attempt(
       signal: requestSignal,
     });
   } catch (e) {
-    if (signal.aborted) throw e;
-    if (requestSignal.aborted)
-      throw new ModelResponseError(
-        "The local model timed out. Try a smaller request or another model.",
-      );
+    if (requestSignal.aborted) throw e;
     throw new ModelResponseError(
       "Cannot reach the local model. Reload it from Models and try again.",
     );
@@ -140,7 +194,7 @@ async function attempt(
         endpoint,
         messages,
         tools,
-        requestSignal,
+        watch,
         emit,
         retry,
         { ...options, useTemplateDefaults: true },
@@ -181,6 +235,7 @@ async function attempt(
     }
     if (obj.error) throw runtimeError(obj.error);
     const choice = obj.choices?.[0];
+    progress(obj, choice?.delta || {});
     if (!choice) return;
     if (choice.finish_reason) {
       finished = true;
@@ -232,11 +287,7 @@ async function attempt(
     buffer += decoder.decode();
     if (buffer.trim()) event(buffer.trim());
   } catch (e) {
-    if (signal.aborted || e instanceof ModelResponseError) throw e;
-    if (requestSignal.aborted)
-      throw new ModelResponseError(
-        "The local model timed out. Try a smaller request or another model.",
-      );
+    if (requestSignal.aborted || e instanceof ModelResponseError) throw e;
     throw new ModelResponseError(
       "The model stream was interrupted. Please retry.",
       true,
@@ -245,6 +296,7 @@ async function attempt(
     await reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+  requestSignal.throwIfAborted();
   if (!finished)
     throw new ModelResponseError(
       "The model stream ended before completion.",
@@ -290,19 +342,28 @@ export async function completion(
   let forcedChunk = false;
   for (let retry = 0; retry < 2; retry++) {
     signal.throwIfAborted();
+    const watch = watchProgress(signal, options.idleMs);
     try {
       return await attempt(
         endpoint,
         messages,
         tools,
-        signal,
+        watch,
         emit,
         retry,
         options,
         forcedChunk,
       );
     } catch (e) {
-      if (signal.aborted || !e.retryable || retry === 1) throw e;
+      signal.throwIfAborted();
+      if (watch.signal.aborted) {
+        e = new ModelResponseError(
+          "The local model stopped making progress. Retry or reload the model. No partial tool call was applied.",
+          true,
+        );
+        e.code = "STALLED";
+      }
+      if (!e.retryable || retry === 1) throw e;
       // No tool has executed: discard the incomplete draft and regenerate this turn only.
       forcedChunk =
         e.code === "OUTPUT_LIMIT" &&
@@ -320,6 +381,8 @@ export async function completion(
             : "The incomplete response was discarded. Produce a concise complete response to the current task. Use one valid compact tool call if needed. Escape quotes/newlines and do not repeat earlier completed tools.",
         },
       ];
+    } finally {
+      watch.stop();
     }
   }
 }

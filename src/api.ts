@@ -49,7 +49,21 @@ export async function copyText(text: string): Promise<void> {
     );
   }
 }
+export type ContextMode = "auto" | "maximum";
+export type ContextProfile = {
+  contextTokens: number;
+  maxContextTokens?: number | null;
+  contextMode: ContextMode;
+  contextLimit?: "memory" | "metadata" | "runtime" | null;
+};
+export type ContextBudget = ContextProfile & {
+  modelId: string;
+  inputTokens: number;
+  outputTokens: number;
+  removedMessages: number;
+};
 export type Message = {
+  context?: ContextBudget;
   id: string;
   role: "user" | "assistant" | "error";
   turnId?: string;
@@ -87,16 +101,12 @@ export type CodingTask = {
     stale?: boolean;
   }[];
   contextFiles?: { path: string; hash: string; line: number }[];
-  context?: {
-    inputTokens: number;
-    outputTokens: number;
-    contextTokens: number;
-    removedMessages: number;
-  };
+  context?: ContextBudget;
   index?: { files: number; limited: boolean };
   rollback?: { status: string; error?: string };
 };
 export type Model = {
+  contextMode?: ContextMode;
   toolCheck?: { passed: boolean; detail: string; checkedAt: number };
   id: string;
   name: string;

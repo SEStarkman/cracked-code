@@ -1,31 +1,79 @@
 import fs from "node:fs/promises";
 import { hardwareInfo } from "./hardware.mjs";
-// A conservative KV-cache estimate, capped at 32K until larger windows are qualified.
-export function contextProfile(config, model, hardware = hardwareInfo()) {
-  const c = config?.text_config || config || {},
-    max = Number(c.max_position_embeddings || c.context_length) || 8192;
-  const layers = Number(c.num_hidden_layers || c.block_count),
-    heads = Number(c.num_attention_heads || c.head_count),
-    kv = Number(c.num_key_value_heads || c.head_count_kv) || heads,
-    dim =
-      Number(c.head_dim) || Number(c.hidden_size || c.embedding_length) / heads;
-  const bytesPerToken = 4 * layers * kv * dim;
-  const availableGB = Math.max(
-      0,
-      hardware.memoryGB * 0.8 - (model.memoryGB || 0) - 2,
-    ),
-    cap =
-      Number.isFinite(bytesPerToken) && bytesPerToken > 0
-        ? Math.floor((availableGB * 1024 ** 3) / (bytesPerToken * 1.3))
+
+function positive(value) {
+  const n = Number(value);
+  return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+}
+
+// Two bytes each for FP16 keys and values. Only explicitly identified linear
+// attention layers have fixed state instead of a growing KV cache.
+export function contextProfile(
+  config,
+  model,
+  hardware = hardwareInfo(),
+  mode = "auto",
+) {
+  const c = config?.text_config || config || {};
+  const native =
+    positive(c.max_position_embeddings) ??
+    positive(c.context_length) ??
+    positive(config?.max_position_embeddings) ??
+    positive(config?.context_length);
+  const layers = positive(c.num_hidden_layers ?? c.block_count);
+  const types = c.layer_types;
+  const hybridInterval = positive(c.full_attention_interval);
+  const hybrid =
+    hybridInterval && positive(c.state_size) && hybridInterval <= layers;
+  const cachedLayers =
+    Array.isArray(types) &&
+    types.length === layers &&
+    types.every((t) => t === "full_attention" || t === "linear_attention")
+      ? types.filter((t) => t === "full_attention").length
+      : hybrid
+        ? Math.ceil(layers / hybridInterval)
+        : layers;
+  const heads = positive(c.num_attention_heads ?? c.head_count);
+  const kv = positive(c.num_key_value_heads ?? c.head_count_kv) ?? heads;
+  const dim =
+    positive(c.head_dim) ??
+    positive((c.hidden_size ?? c.embedding_length) / heads);
+  const key = positive(c.key_length) ?? dim,
+    value = positive(c.value_length) ?? key;
+  const bytesPerToken = positive(2 * cachedLayers * kv * (key + value));
+  // Available RAM is sampled after unloading the previous model. Leave room
+  // for the OS, temporary compute buffers and cache allocation overhead.
+  const reserve = Math.max(
+    3,
+    hardware.memoryGB * (mode === "maximum" ? 0.1 : 0.2),
+  );
+  const capacity = Math.min(
+    hardware.memoryGB - reserve,
+    hardware.availableGB ?? hardware.freeGB ?? Infinity,
+  );
+  const cacheGB = Math.max(
+    0,
+    capacity - (model.memoryGB || 0) - Math.min(2, hardware.memoryGB * 0.05),
+  );
+  const fit =
+    cacheGB <= 0
+      ? 0
+      : bytesPerToken
+        ? Math.floor((cacheGB * 1024 ** 3) / (bytesPerToken * 1.3))
         : 8192;
-  const upper = Math.min(32768, max, Math.max(1024, cap));
-  const contextTokens =
-    [32768, 16384, 8192, 4096, 2048, 1024].find((n) => n <= upper) || 1024;
+  const contextTokens = Math.min(native ?? 8192, fit);
   return {
+    contextMode: mode,
     contextTokens,
-    maxContextTokens: max,
-    kvMemoryGB: Number.isFinite(bytesPerToken)
-      ? Math.round(((contextTokens * bytesPerToken) / 1024 ** 3) * 10) / 10
+    maxContextTokens: native ?? null,
+    contextLimit:
+      !native || !bytesPerToken
+        ? "metadata"
+        : contextTokens < native
+          ? "memory"
+          : null,
+    kvMemoryGB: bytesPerToken
+      ? Math.ceil(((contextTokens * bytesPerToken) / 1024 ** 3) * 100) / 100
       : null,
     estimated: true,
   };
@@ -105,7 +153,7 @@ export function ggufMetadata(b, architectureOnly = false) {
         type = u32(),
         keep =
           key === "general.architecture" ||
-          /\.(?:context_length|block_count|embedding_length|head_count|head_count_kv)$/.test(
+          /\.(?:context_length|block_count|embedding_length|head_count|head_count_kv|key_length|value_length|full_attention_interval|state_size)$/.test(
             key,
           ),
         v = val(type, keep);
@@ -118,7 +166,7 @@ export function ggufMetadata(b, architectureOnly = false) {
   } catch {}
   return values;
 }
-export async function modelContextProfile(model) {
+export async function modelContextProfile(model, mode, availableGB) {
   let config = {};
   try {
     config =
@@ -126,5 +174,17 @@ export async function modelContextProfile(model) {
         ? JSON.parse(await fs.readFile(model.path + "/config.json", "utf8"))
         : await ggufContextConfig(model.path);
   } catch {}
-  return contextProfile(config, model);
+  const profile = contextProfile(
+    config,
+    model,
+    { ...hardwareInfo(), availableGB },
+    mode,
+  );
+  if (profile.contextTokens < 1024)
+    throw new Error(
+      profile.maxContextTokens && profile.maxContextTokens < 1024
+        ? "This model supports fewer than 1,024 context tokens."
+        : "Too little memory for this model’s context. Close other apps or choose a smaller model.",
+    );
+  return profile;
 }

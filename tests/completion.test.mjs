@@ -411,3 +411,101 @@ test("final synthesis omits tool schemas and tool choice from the runtime reques
     },
   );
 });
+
+// Mock SSE. The total response exceeds the idle interval several times.
+test("hidden generation, reasoning and tool fragments each keep an active request alive", async () => {
+  await runtime(
+    (_, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      const parts = [
+        ...[1, 2, 3, 4].map(
+          (generated_tokens) =>
+            "data: " + JSON.stringify({ generated_tokens }) + "\n\n",
+        ),
+        ...Array(4).fill(chunk({ reasoning_content: "thinking" })),
+        call('{"path":"file",'),
+        ...Array(4).fill(
+          chunk({ tool_calls: [{ index: 0, function: { arguments: " " } }] }),
+        ),
+        chunk({
+          tool_calls: [
+            { index: 0, function: { arguments: '"content":"done"}' } },
+          ],
+        }) + chunk({}, "tool_calls"),
+      ];
+      const timer = setInterval(() => {
+        if (parts.length) res.write(parts.shift());
+        else res.end();
+      }, 70);
+      res.on("close", () => clearInterval(timer));
+    },
+    async (endpoint, requests) => {
+      const events = [];
+      const answer = await completion(
+        endpoint,
+        [],
+        tools,
+        new AbortController().signal,
+        (e) => events.push(e),
+        undefined,
+        { idleMs: 300 },
+      );
+      assert.equal(requests.length, 1);
+      assert.equal(
+        JSON.parse(answer.tool_calls[0].function.arguments).content,
+        "done",
+      );
+      assert.deepEqual(events, [{ type: "thinking" }]);
+    },
+  );
+});
+test("a stalled stream with keepalives and stale counters retries once and fails closed", async () => {
+  await runtime(
+    (_, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write(call('{"path":'));
+      const interval = setInterval(
+        () => res.write(': ping\n\ndata: {"generated_tokens":1}\n\n' + chunk()),
+        20,
+      );
+      res.on("close", () => clearInterval(interval));
+    },
+    async (endpoint, requests) => {
+      const retries = [];
+      await assert.rejects(
+        completion(
+          endpoint,
+          [],
+          tools,
+          AbortSignal.timeout(3500),
+          () => {},
+          (e) => retries.push(e),
+          { idleMs: 120 },
+        ),
+        { code: "STALLED" },
+      );
+      assert.equal(requests.length, 2);
+      assert.equal(retries.length, 1);
+      assert.equal(retries[0].reason, "STALLED");
+    },
+  );
+});
+test("user stop during hidden generation aborts immediately without retry", async () => {
+  const ctrl = new AbortController();
+  await runtime(
+    (_, res) => {
+      res.writeHead(200, { "Content-Type": "text/event-stream" });
+      res.write('data: {"generated_tokens":2}\n\n');
+    },
+    async (endpoint, requests) => {
+      await assert.rejects(
+        completion(endpoint, [], tools, ctrl.signal, () => {}, undefined, {
+          idleMs: 300,
+          onProgress: () => ctrl.abort(),
+        }),
+        { name: "AbortError" },
+      );
+      assert.equal(requests.length, 1);
+    },
+  );
+});

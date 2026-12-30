@@ -55,8 +55,8 @@ export async function runAgent(
   emit,
 ) {
   if (currentRun) throw new Error("Another response is running");
-  if (typeof prompt !== "string" || !prompt.trim() || prompt.length > 20000)
-    throw new Error("Enter a message under 20,000 characters");
+  if (typeof prompt !== "string" || !prompt.trim())
+    throw new Error("Enter a message");
   const session = sessionById(sessionId);
   if (
     resumeTaskId &&
@@ -196,15 +196,10 @@ export async function runAgent(
         ? "\nCommand execution is unavailable for this run. Do not request tests or command execution. Read back reviewed changes and report verification as not run."
         : "");
     let verificationHints = 0;
-    const allHistory = session.messages.filter(
+    const history = session.messages.filter(
       (m) =>
         ["user", "assistant"].includes(m.role) && m.content && !m.interrupted,
     );
-    const recent = allHistory.slice(-40);
-    const history =
-      allHistory[0] && recent[0] !== allHistory[0]
-        ? [allHistory[0], ...recent]
-        : recent;
     const messages = [
       system,
       ...history.map((m) => ({ role: m.role, content: m.content })),
@@ -273,16 +268,43 @@ export async function runAgent(
           emit({ type: "message-start", message: { ...responseMessage } });
           emit({
             type: "status",
-            text: retry.chunked
-              ? "Splitting the file into smaller parts"
-              : "Retrying incomplete model response",
+            text:
+              retry.reason === "STALLED"
+                ? "Model stopped responding. Retrying once"
+                : retry.chunked
+                  ? "Splitting the file into smaller parts"
+                  : "Retrying incomplete model response",
           });
         },
         {
           fitContext: true,
           currentUser: currentRequest,
-          onBudget: (budget) => {
+          contextTokens: model.contextTokens,
+          onProgress: ({ processed, generated }) => {
+            if (generated)
+              emit({
+                type: "status",
+                text:
+                  "Generating · " +
+                  generated.toLocaleString() +
+                  (generated === 1 ? " token" : " tokens"),
+              });
+            else if (!generated && processed)
+              emit({
+                type: "status",
+                text: "Reading · " + processed.toLocaleString() + " tokens",
+              });
+          },
+          onBudget: (counts) => {
+            const budget = {
+              ...counts,
+              modelId,
+              maxContextTokens: model.maxContextTokens,
+              contextMode: model.contextMode,
+              contextLimit: model.contextLimit,
+            };
             responseMessage.context = budget;
+            emit({ type: "context", context: budget });
             if (run.task) {
               run.task.context = budget;
               run.notifyTask();
@@ -290,7 +312,7 @@ export async function runAgent(
             if (budget.removedMessages)
               emit({
                 type: "status",
-                text: "Fitting recent context; saved history unchanged",
+                text: "Compacted earlier messages for this request",
               });
           },
         },

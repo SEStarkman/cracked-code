@@ -814,6 +814,7 @@ html[data-desktop] .window-controls {
   background: #bdbdbd;
 }
 .composer-footnote {
+  position: relative;
   display: flex;
   justify-content: space-between;
   align-items: center;
@@ -821,6 +822,64 @@ html[data-desktop] .window-controls {
   font-size: 11px;
   gap: 8px;
   padding: 9px 3px 0;
+}
+.context-meter {
+  flex-shrink: 0;
+  color: #bbb;
+  font-variant-numeric: tabular-nums;
+}
+.composer-footnote:has(.context-meter) {
+  flex-wrap: wrap;
+  row-gap: 0;
+}
+.context-meter > button {
+  padding: 3px 4px;
+  gap: 5px;
+}
+.context-gauge {
+  border-radius: 50%;
+  width: 13px;
+  height: 13px;
+  mask: radial-gradient(circle, transparent 4px, black 4.5px);
+}
+.context-details {
+  position: absolute;
+  z-index: 31;
+  right: 0;
+  bottom: calc(100% + 3px);
+  width: min(267px, 100%);
+  max-height: calc(100vh - 70px);
+  overflow: auto;
+  padding: 12px;
+  background: var(--raised);
+  box-shadow: 0 6px 24px #0007;
+  border: 1px solid #454545;
+  border-radius: 9px;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.context-details strong {
+  display: block;
+  color: #eee;
+  margin-bottom: 5px;
+}
+.context-details [role="group"] {
+  display: flex;
+  margin: 10px 0 6px;
+  gap: 4px;
+}
+.context-details button {
+  flex: 1;
+  padding: 5px;
+  background: #333;
+}
+.context-details button[aria-pressed="true"] {
+  box-shadow: inset 0 0 0 1px #919191;
+  color: #fff;
+  background: #444;
+}
+.context-details small {
+  font-size: 11px;
 }
 .separator {
   padding: 0 4px;

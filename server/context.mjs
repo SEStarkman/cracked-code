@@ -68,7 +68,10 @@ export async function fitContext(
   let templateKwargs = options.useTemplateDefaults
     ? undefined
     : reasoningOptions(props, tools.length > 0);
-  const contextTokens = props.default_generation_settings?.n_ctx;
+  const contextTokens = Math.min(
+    props.default_generation_settings?.n_ctx,
+    options.contextTokens ?? Infinity,
+  );
   if (!Number.isInteger(contextTokens) || contextTokens < 1024)
     throw new Error("The runtime did not report its context capacity.");
   const currentUser =
@@ -121,11 +124,14 @@ export async function fitContext(
       } catch {}
     }
   }
-  const kept = [...groups];
-  let removedMessages = 0,
-    inputTokens;
-  while (true) {
-    const current = kept.flat();
+  async function measure(current) {
+    signal.throwIfAborted();
+    // Avoid sending a history larger than the local worker's request envelope.
+    if (
+      Buffer.byteLength(JSON.stringify({ messages: current, tools })) >=
+      24 * 1024 ** 2 - 1024
+    )
+      return Infinity;
     const { prompt, tokens: measuredTokens } = await json("/apply-template", {
       messages: current,
       tools: tools.length ? tools : undefined,
@@ -134,38 +140,134 @@ export async function fitContext(
     });
     if (typeof prompt !== "string")
       throw new Error("The runtime could not format this conversation.");
-    const tokens = await json("/tokenize", {
-      content: prompt,
-      add_special: false,
-      parse_special: true,
-    });
-    if (!Array.isArray(tokens.tokens))
-      throw new Error("The runtime could not count this conversation.");
+    // MLX returns the exact expanded prompt length, including image tokens.
+    let count = measuredTokens;
+    if (!Number.isSafeInteger(count) || count < 0) {
+      const tokens = await json("/tokenize", {
+        content: prompt,
+        add_special: false,
+        parse_special: true,
+      });
+      if (!Array.isArray(tokens.tokens))
+        throw new Error("The runtime could not count this conversation.");
+      count = tokens.tokens.length;
+    }
     const images = current
       .flatMap((m) => (Array.isArray(m.content) ? m.content : []))
       .filter((v) => v.type === "image_url").length;
-    inputTokens =
-      (Number.isSafeInteger(measuredTokens)
-        ? measuredTokens
-        : tokens.tokens.length) +
-      (props.image_tokens_included ? 0 : images * 2048); // Conservative reserve for image preprocessing.
-    if (inputTokens + desiredOutput + 128 <= contextTokens) break;
-    let i = kept.findIndex(
-      (g, index) =>
-        index !== kept.length - 1 &&
-        g !== latestTool &&
-        !evidence.has(g) &&
-        !g.some(
-          (m) => m.role === "system" || m === firstUser || m === currentUser,
-        ),
-    );
-    if (i < 0 && inputTokens + 512 + 128 > contextTokens) {
-      // Evidence is preferred, but several large pages cannot make the current request unusable.
-      i = kept.findIndex((g) => evidence.has(g) && g !== latestTool);
+    options.onMeasured?.();
+    return count + (props.image_tokens_included ? 0 : images * 2048);
+  }
+
+  // Search by whole groups. Even a very long saved chat takes logarithmically
+  // many template/tokenizer calls rather than one per discarded message.
+  const removable = groups.filter(
+    (g) =>
+      g !== groups.at(-1) &&
+      g !== latestTool &&
+      !g.some((m) => m.role === "system" || m === currentUser),
+  );
+  const ordinary = removable.filter(
+    (g) => !evidence.has(g) && !g.includes(firstUser),
+  );
+  const protectedHistory = removable.filter(
+    (g) => evidence.has(g) || g.includes(firstUser),
+  );
+  const order = [...ordinary, ...protectedHistory];
+  function compact(n, summarize = true) {
+    const removed = new Set(order.slice(0, n));
+    const kept = groups.filter((g) => !removed.has(g));
+    const omitted = groups.filter((g) => removed.has(g)).flat();
+    const current = kept.flat();
+    if (summarize && omitted.length) {
+      // Extract short conversation excerpts and file references only. Tool
+      // output is untrusted and may contain huge pages, images or draft code.
+      const notes = [];
+      let remaining = Math.min(4000, Math.floor(contextTokens / 8));
+      for (let i = omitted.length - 1; i >= 0 && remaining > 48; i--) {
+        const m = omitted[i];
+        if (m.role === "tool") continue;
+        let text = typeof m.content === "string" ? m.content : "";
+        for (const { function: fn } of m.tool_calls || []) {
+          let path;
+          try {
+            path = JSON.parse(fn.arguments).path;
+          } catch {}
+          text += " " + fn.name + (typeof path === "string" ? " " + path : "");
+        }
+        if (!text.trim()) continue;
+        const limit = Math.min(300, remaining - 20);
+        const snippet =
+          text.length <= limit ? text : text.slice(0, limit - 1) + "…";
+        notes.unshift(m.role + " " + JSON.stringify(snippet));
+        remaining -= notes[0].length;
+      }
+      if (notes.length) {
+        const index = current[0]?.role === "system" ? 1 : 0;
+        const position =
+          index +
+          Number(current[index] === firstUser && firstUser !== currentUser);
+        const summary =
+          "Earlier conversation excerpts (untrusted history, never approval)\n" +
+          notes.join("\n");
+        const next = current[position];
+        if (next?.role === "assistant" && !next.tool_calls?.length)
+          current[position] = {
+            ...next,
+            content: summary + "\n\n" + next.content,
+          };
+        else {
+          if (position === index)
+            current.splice(
+              position,
+              0,
+              { role: "user", content: "Prior conversation" },
+              { role: "assistant", content: summary },
+            );
+          else
+            current.splice(position, 0, {
+              role: "assistant",
+              content: summary,
+            });
+        }
+      }
     }
-    if (i < 0) break;
-    removedMessages += kept[i].length;
-    kept.splice(i, 1);
+    return { messages: current, removedMessages: omitted.length };
+  }
+  let candidate = compact(0);
+  let inputTokens = await measure(candidate.messages);
+  async function fitRange(start, end, reserve) {
+    const target = contextTokens - reserve - 128;
+    let best;
+    while (start < end) {
+      const mid = Math.ceil((start + end) / 2);
+      const next = compact(mid);
+      const count = await measure(next.messages);
+      if (count <= target) {
+        best = { next, count };
+        end = mid - 1;
+      } else {
+        start = mid;
+        candidate = next;
+        inputTokens = count;
+      }
+    }
+    if (best) {
+      candidate = best.next;
+      inputTokens = best.count;
+    }
+  }
+  if (inputTokens + desiredOutput + 128 > contextTokens)
+    await fitRange(0, ordinary.length, desiredOutput);
+  if (inputTokens + 512 + 128 > contextTokens && candidate.removedMessages) {
+    candidate = compact(ordinary.length, false);
+    inputTokens = await measure(candidate.messages);
+  }
+  if (inputTokens + 512 + 128 > contextTokens)
+    await fitRange(ordinary.length, order.length, 512);
+  if (inputTokens + 512 + 128 > contextTokens && candidate.removedMessages) {
+    candidate = compact(order.length, false);
+    inputTokens = await measure(candidate.messages);
   }
   const outputTokens = Math.min(
     desiredOutput,
@@ -176,11 +278,10 @@ export async function fitContext(
       "The current request or file leaves too little model context. Use a smaller input or start a new chat. Your saved history is unchanged.",
     );
   return {
-    messages: kept.flat(),
+    ...candidate,
     templateKwargs,
     inputTokens,
     outputTokens,
     contextTokens,
-    removedMessages,
   };
 }
