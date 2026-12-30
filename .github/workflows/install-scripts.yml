@@ -8,12 +8,15 @@ on:
         "scripts/install.ps1",
         ".github/workflows/install-scripts.yml",
       ]
+  push:
+    branches: [main]
+    paths: ["scripts/install.sh", "scripts/install.ps1"]
   workflow_dispatch:
 permissions:
   contents: read
 concurrency:
-  group: install-${{ github.ref }}
-  cancel-in-progress: true
+  group: install-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   lint:
     runs-on: ubuntu-24.04
@@ -28,7 +31,7 @@ jobs:
       - id: changed
         name: Pick the platforms whose script changed
         env:
-          BASE: ${{ github.event.pull_request.base.sha }}
+          BASE: ${{ github.event.before }}
         run: |
           os='["macos-15","ubuntu-24.04","windows-2025"]'
           if [ -n "$BASE" ] && git diff --quiet "$BASE" HEAD -- .github/workflows/install-scripts.yml; then
@@ -47,6 +50,7 @@ jobs:
           [System.Management.Automation.Language.Parser]::ParseFile("$PWD/scripts/install.ps1", [ref]$null, [ref]$errors) | Out-Null
           if ($errors) { $errors | ForEach-Object { Write-Error $_.ToString() }; exit 1 }
   install:
+    if: github.event_name != 'pull_request'
     needs: lint
     strategy:
       fail-fast: false

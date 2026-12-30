@@ -22,8 +22,16 @@ See [docs/architecture.md](docs/architecture.md). In `server/vendor/ltx/` keep o
 
 - The main IDE uses native Code - OSS behaviors and Open VSX; do not rebuild native editor features in the chat webview. Proprietary Cursor services stay outside this product.
 - Verify native keyboard, drag and persistence changes against the built workbench. Build to a staging output before replacing an app that may be running.
-- A source build must include the pinned runtime and browser and pass clean-profile startup without private model or runtime dependencies. Users clone and build locally; stable GitHub Releases are published from the tested `main` commit on a version bump.
+- A source build must include the pinned runtime and browser and pass clean-profile startup without private model or runtime dependencies.
 - Native scenario tests launch an immutable per-run copy of the app, not the build staging output. Run GUI cases serially when shortcuts use macOS accelerators: focus the intended window and wait for extension startup first. For first-message tests, observe the run start before awaiting completion, so async session creation cannot close the app mid-response.
+
+### Ship an update
+
+Follow [Publish a version](docs/releases.md#publish-a-version). crackedcode distributes source through GitHub Releases. Do not use Concourse, upload binaries or manually push release tags.
+
+1. For a release, run `npm run release:version -- X.Y.Z` with a higher unused stable version on the feature branch. Include the app, extension, lockfile and README changes in the same PR. Run the checks above. Skip the bump for ordinary changes.
+2. If asked for a PR, leave it open for review. When authorized to merge, wait for the checks and merge into `main`. A version bump triggers **Desktop source release** on the merge commit.
+3. Before reporting an update live, verify that all six native builds and publication passed, that the latest stable release and tag match the tested commit, and that an older isolated install offers **Install and restart**.
 
 ## Models and agent runs
 

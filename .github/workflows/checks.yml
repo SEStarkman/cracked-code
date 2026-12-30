@@ -7,8 +7,8 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: source-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: source-${{ github.workflow }}-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 jobs:
   source:
     runs-on: ubuntu-latest
@@ -17,15 +17,30 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 2
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .node-version
           cache: npm
-      - run: npm ci --ignore-scripts
-      - run: npm run format:check
-      - run: npm run check
-      - run: npm test
-      - run: npm run build
+      - run: npm ci --ignore-scripts --prefer-offline --no-fund
+      - name: Check formatting, types, tests and production build
+        shell: bash
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          # Documentation outside the install instructions cannot change the app.
+          if [[ -n "$BASE" ]] && git diff --no-renames --quiet "$BASE" HEAD -- . ':(exclude,glob)docs/**/*.md'; then
+            npm run format:check
+            exit 0
+          fi
+          npm run format:check & format=$!
+          npm run build & build=$!
+          npm run check
+          node --check workbench/source-probe.cjs
+          npm test
+          wait "$format"
+          wait "$build"
   secrets:
     runs-on: ubuntu-latest
     timeout-minutes: 5
