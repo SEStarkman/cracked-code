@@ -73,7 +73,6 @@ def prepare(body):
                         raise ValueError("Image exceeds pixel limit")
                     images.append(image.convert("RGB"))
     args = dict(body.get("chat_template_kwargs") or {})
-    args.update(enable_thinking=False, reasoning_effort="low")
     prompt = tokenizer.apply_chat_template(
         messages,
         tools=body.get("tools") or None,
@@ -118,6 +117,7 @@ class Handler(BaseHTTPRequestHandler):
                 {
                     "default_generation_settings": {"n_ctx": CONTEXT},
                     "image_tokens_included": True,
+                    "chat_template": getattr(tokenizer, "chat_template", None),
                     "vision": VISION,
                     "tools": tokenizer.has_tool_calling,
                 }

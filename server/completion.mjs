@@ -1,4 +1,4 @@
-import { fitContext } from "./context.mjs";
+import { fitContext, rejectsReasoning } from "./context.mjs";
 import crypto from "node:crypto";
 class ModelResponseError extends Error {
   constructor(message, retryable = false) {
@@ -85,17 +85,19 @@ async function attempt(
 ) {
   const requestSignal = AbortSignal.any([signal, AbortSignal.timeout(180000)]);
   let response;
-  const budget = options.fitContext
+  const { templateKwargs, ...budget } = options.fitContext
     ? await fitContext(
         endpoint,
         messages,
         tools,
         requestSignal,
         retry ? 6144 : 4096,
-        { currentUser: options.currentUser },
+        {
+          currentUser: options.currentUser,
+          useTemplateDefaults: options.useTemplateDefaults,
+        },
       )
     : { messages, outputTokens: retry ? 6144 : 4096 };
-  options.onBudget?.({ ...budget, messages: undefined });
   try {
     response = await fetch(endpoint + "/v1/chat/completions", {
       method: "POST",
@@ -112,10 +114,7 @@ async function attempt(
         stream: true,
         max_tokens: budget.outputTokens,
         temperature: retry ? 0 : 0.2,
-        chat_template_kwargs: {
-          reasoning_effort: "low",
-          enable_thinking: false,
-        },
+        chat_template_kwargs: templateKwargs,
       }),
       signal: requestSignal,
     });
@@ -131,6 +130,21 @@ async function attempt(
   }
   if (!response.ok) {
     const text = await response.text();
+    if (templateKwargs && rejectsReasoning(response.status, text)) {
+      // Some servers validate options only at generation. Recount the prompt
+      // before retrying once, and never replay a stream that already started.
+      requestSignal.throwIfAborted();
+      return attempt(
+        endpoint,
+        messages,
+        tools,
+        requestSignal,
+        emit,
+        retry,
+        { ...options, useTemplateDefaults: true },
+        forcedChunk,
+      );
+    }
     let error;
     try {
       error = JSON.parse(text).error;
@@ -141,6 +155,7 @@ async function attempt(
     throw new ModelResponseError(
       "The local runtime returned an unexpected response.",
     );
+  options.onBudget?.({ ...budget, messages: undefined });
   const reader = response.body.getReader(),
     decoder = new TextDecoder();
   let buffer = "",
