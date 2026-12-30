@@ -1,5 +1,6 @@
 // Runs only in the installer's temporary, isolated editor profile.
 const fs = require("node:fs/promises");
+const { pathToFileURL } = require("node:url");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 exports.verify = async (context, vscode, models) => {
@@ -57,27 +58,28 @@ exports.verify = async (context, vscode, models) => {
       }
       if (!model) throw Error("Verified model download did not complete.");
       const active = await models.loadModel(model.id);
-      const response = await fetch(active.endpoint + "/v1/chat/completions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: [
-            {
-              role: "user",
-              content:
-                "Complete this JavaScript function. Return only a single line of code: function twice(n) { return",
-            },
-          ],
-          temperature: 0,
-          max_tokens: 128,
-        }),
-        signal: AbortSignal.timeout(120000),
-      });
-      const reply = (await response.json()).choices?.[0]?.message?.content;
-      if (
-        !response.ok ||
-        !/(?:n\s*\*\s*2|2\s*\*\s*n|n\s*\+\s*n)/.test(reply || "")
-      )
+      // Exercise the same template, token budgeting and streaming path as chat.
+      const { completion } = await import(
+        pathToFileURL(
+          path.join(context.extensionPath, "server", "completion.mjs"),
+        ).href
+      );
+      const reply = await completion(
+        active.endpoint,
+        [
+          {
+            role: "user",
+            content:
+              "Complete this JavaScript function. Return only a single line of code: function twice(n) { return",
+          },
+        ],
+        [],
+        AbortSignal.timeout(120000),
+        () => {},
+        undefined,
+        { fitContext: true, temperature: 0, maxTokens: 128 },
+      );
+      if (!/(?:n\s*\*\s*2|2\s*\*\s*n|n\s*\+\s*n)/.test(reply.content))
         throw Error("The local model did not complete the coding example.");
       result.coding = true;
     }
