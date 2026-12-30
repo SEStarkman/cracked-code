@@ -1,3 +1,4 @@
+import ContextMeter from "./ContextMeter";
 import TaskPanel from "./TaskPanel";
 import ModelLibraryView from "./ModelLibrary";
 import MediaStudio from "./MediaStudio";
@@ -54,6 +55,8 @@ import {
   stream,
   formatBytes,
   type Message,
+  type ContextMode,
+  type ContextProfile,
   type Chat,
   type Model,
   type Entry,
@@ -276,7 +279,9 @@ function CodingWorkspace() {
     [chat, setChat] = useState<Chat | null>(null),
     [models, setModels] = useState<Model[]>([]),
     [selectedModel, setSelectedModel] = useState(""),
-    [activeModel, setActiveModel] = useState(""),
+    [loaded, setLoaded] = useState<(ContextProfile & { id: string }) | null>(
+      null,
+    ),
     [loadingModel, setLoadingModel] = useState("");
   const [modelSetup, setModelSetup] = useState<any>(null);
   useEffect(() => {
@@ -348,6 +353,15 @@ function CodingWorkspace() {
   const workspace = chat?.workspace || boot?.workspace || "";
   const file = tabs.find((t) => t.path === activeFile);
   const chosen = models.find((m) => m.id === selectedModel);
+  const activeModel = loaded?.id;
+  const lastContext =
+    draft?.context ??
+    chat?.messages
+      .slice()
+      .reverse()
+      .find((m) => m.context)?.context;
+  const usage =
+    lastContext?.modelId === selectedModel ? lastContext : undefined;
   const changed = tabs.some((t) => t.content !== t.saved);
   useEffect(() => {
     const failed = (event: Event) =>
@@ -361,7 +375,7 @@ function CodingWorkspace() {
       const d = await api("/models");
       setModels(d.models);
       if (!d.models.length) openLibrary();
-      setActiveModel(d.active?.id || "");
+      setLoaded(d.active);
       setSelectedModel(
         (id) =>
           (d.models.some((m: Model) => m.id === id && m.compatible)
@@ -627,18 +641,17 @@ function CodingWorkspace() {
       setError((e as Error).message);
     }
   }
-  async function load(m: Model) {
+  async function load(m: Model, contextMode?: ContextMode) {
     if (busy || loadingModel) return;
     setLoadingModel(m.id);
     setSelectedModel(m.id);
     setPicker(false);
     try {
-      await post("/models/load", { id: m.id });
-      setActiveModel(m.id);
-      await refreshModels();
+      await post("/models/load", { id: m.id, contextMode });
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      await refreshModels();
       setLoadingModel("");
     }
   }
@@ -701,6 +714,10 @@ function CodingWorkspace() {
               : c,
           );
         if (v.type === "status") setStatus(v.text);
+        if (v.type === "context") {
+          setLoaded({ ...v.context, id: v.context.modelId });
+          setDraft((d) => d && { ...d, context: v.context });
+        }
         if (v.type === "thinking") setStatus("Thinking");
         if (v.type === "message-start") setDraft(v.message);
         if (v.type === "token") {
@@ -1649,9 +1666,20 @@ function CodingWorkspace() {
                     ? "Loads when you send"
                     : "Choose a local model"}
             </span>
-            <span>
-              ↵ Send <span className="separator">·</span> ⇧↵ New line
-            </span>
+            {chosen ? (
+              <ContextMeter
+                key={chosen.id}
+                profile={loaded?.id === selectedModel ? loaded : undefined}
+                mode={chosen.contextMode ?? "auto"}
+                usage={usage}
+                busy={busy || !!loadingModel}
+                onSelect={(mode) => load(chosen, mode)}
+              />
+            ) : (
+              <span>
+                ↵ Send <span className="separator">·</span> ⇧↵ New line
+              </span>
+            )}
           </div>
         </div>
       </main>

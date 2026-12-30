@@ -190,6 +190,7 @@ export async function discoverModels() {
       Number(b.filename.includes("Inkling")) -
         Number(a.filename.includes("Inkling")) || a.name.localeCompare(b.name),
   );
+  for (const m of found) m.contextMode = state.contextModes?.[m.id] ?? "auto";
   known = new Map(found.map((m) => [m.id, m]));
   return found;
 }
@@ -200,6 +201,9 @@ export const modelStatus = () => ({
         endpoint: active.endpoint,
         owned: active.owned,
         contextTokens: active.contextTokens,
+        contextMode: active.contextMode,
+        maxContextTokens: active.maxContextTokens,
+        contextLimit: active.contextLimit,
         kvMemoryGB: active.kvMemoryGB,
         memoryGB: active.memoryGB + (active.kvMemoryGB || 0) * 1.3,
       }
@@ -275,12 +279,22 @@ export async function stopModel() {
   active = null;
   lastLog = "";
 }
-export async function loadModel(id) {
+export async function loadModel(id, requestedMode) {
+  const mode = requestedMode ?? state.contextModes?.[id] ?? "auto";
+  if (!["auto", "maximum"].includes(mode))
+    throw new Error("Unknown context mode");
   if (loading) {
-    if (loading.id !== id) throw new Error("Another model is loading");
+    if (loading.id !== id || loading.mode !== mode)
+      throw new Error("Another model is loading");
     return loading.promise;
   }
-  if (active?.id === id) {
+  // Explicitly reselecting a memory-limited mode rechecks available RAM.
+  // Normal agent requests keep the healthy runtime and its cache.
+  if (
+    active?.id === id &&
+    active.contextMode === mode &&
+    !(requestedMode && active.contextLimit === "memory")
+  ) {
     try {
       const r = await fetch(active.endpoint + "/health", {
         signal: AbortSignal.timeout(2000),
@@ -357,7 +371,7 @@ export async function loadModel(id) {
       });
     });
     const endpoint = `http://127.0.0.1:${port}`;
-    const contextProfile = await modelContextProfile(m);
+    const contextProfile = await modelContextProfile(m, mode, available);
     const args = mlx
       ? [
           "-I",
@@ -445,24 +459,42 @@ export async function loadModel(id) {
     for (let i = 0; i < (mlx ? 600 : 150); i++) {
       if (p.exitCode !== null || p.signalCode)
         throw new Error("Model failed to load: " + lastLog.slice(-1000));
-      try {
-        const r = await fetch(endpoint + "/health", {
-          signal: AbortSignal.timeout(1200),
-        });
-        if (r.ok) {
-          active = { ...m, ...contextProfile, endpoint, owned: true };
-          state.selectedModel = id;
-          persist();
-          lastLog = "";
-          return active;
+      const healthy = await fetch(endpoint + "/health", {
+        signal: AbortSignal.timeout(1200),
+      })
+        .then((r) => r.ok)
+        .catch(() => false);
+      if (healthy) {
+        const props = await fetch(endpoint + "/props", {
+          signal: AbortSignal.timeout(3000),
+        })
+          .then((r) => r.json())
+          .catch(() => null);
+        const actual = props?.default_generation_settings?.n_ctx;
+        if (!Number.isSafeInteger(actual) || actual < 1024) {
+          await stopModel();
+          throw new Error(
+            "The runtime did not report a usable context window. Reload the model.",
+          );
         }
-      } catch {}
+        if (actual < contextProfile.contextTokens) {
+          contextProfile.contextTokens = actual;
+          contextProfile.contextLimit = "runtime";
+        }
+        active = { ...m, ...contextProfile, endpoint, owned: true };
+        state.contextModes ??= {};
+        state.contextModes[id] = mode;
+        state.selectedModel = id;
+        persist();
+        lastLog = "";
+        return active;
+      }
       await new Promise((r) => setTimeout(r, 700));
     }
     await stopModel();
     throw new Error("Model loading timed out");
   })();
-  loading = { id, promise };
+  loading = { id, mode, promise };
   try {
     return await promise;
   } finally {

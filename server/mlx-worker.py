@@ -7,15 +7,21 @@ from PIL import Image
 import mlx.core as mx
 from mlx_vlm import load, stream_generate
 from mlx_vlm.utils import prepare_inputs
+from mlx_vlm.models import cache
 from mlx_lm.utils import load_tokenizer
 from mlx_lm import load as load_text, stream_generate as stream_text
 from mlx_lm.sample_utils import make_sampler
 
 MODEL = Path(sys.argv[1])
 config = json.loads((MODEL / "config.json").read_text())
-CONTEXT = min(
-    int(sys.argv[4]) if len(sys.argv) > 4 else 16384, int(config.get("text_config", config).get("max_position_embeddings", 8192))
+text_config = config.get("text_config") or config
+native_context = next(
+    (int(v) for c in (text_config, config)
+     for v in (c.get("max_position_embeddings"), c.get("context_length"))
+     if str(v).isdigit() and int(v) > 0),
+    8192,
 )
+CONTEXT = min(int(sys.argv[4]) if len(sys.argv) > 4 else native_context, native_context)
 VISION = sys.argv[3] == "vision"
 if VISION:
     model, processor = load(str(MODEL), trust_remote_code=False)
@@ -165,12 +171,13 @@ class Handler(BaseHTTPRequestHandler):
                 streamed = bool(body.get("stream", False))
                 ident = "chatcmpl-" + str(uuid.uuid4())
 
-                def event(delta=None, finish=None, error=None):
+                def event(delta=None, finish=None, error=None, **progress):
                     obj = (
                         {"error": error}
                         if error
                         else {
                             "id": ident,
+                            **progress,
                             "object": "chat.completion.chunk",
                             "choices": [
                                 {
@@ -193,6 +200,33 @@ class Handler(BaseHTTPRequestHandler):
                 sent = 0
                 reason = "stop"
                 last = None
+                def prefill(processed, total):
+                    if streamed and processed > 0:
+                        event(prompt_tokens_processed=processed)
+
+                # MLX-VLM has no prompt callback. Observe the growing KV cache
+                # only until the first token. A stalled offset sends no event.
+                monitor = None
+                prefilled = threading.Event()
+                if streamed and VISION and count > 512:
+                    layers = cache.make_prompt_cache(model.language_model)
+                    inputs["prompt_cache"] = layers
+
+                    def report_offsets():
+                        previous = 0
+                        while not prefilled.wait(1):
+                            offsets = (getattr(layer, "offset", None) for layer in layers)
+                            current = max((n for n in offsets if isinstance(n, int)), default=0)
+                            if previous < current <= count:
+                                try:
+                                    prefill(current, count)
+                                except OSError:
+                                    return
+                                previous = current
+
+                    monitor = threading.Thread(target=report_offsets, daemon=True)
+                    monitor.start()
+
                 generator = (
                     stream_generate(
                         model,
@@ -209,12 +243,17 @@ class Handler(BaseHTTPRequestHandler):
                         tokenizer,
                         prompt,
                         max_tokens=maximum,
+                        prompt_progress_callback=prefill,
                         sampler=make_sampler(float(body.get("temperature", 0.2))),
                         prefill_step_size=512,
                     )
                 )
                 try:
                     for last in generator:
+                        if monitor:
+                            prefilled.set()
+                            monitor.join()
+                            monitor = None
                         if select.select([self.connection], [], [], 0)[
                             0
                         ] and not self.connection.recv(1, socket.MSG_PEEK):
@@ -230,9 +269,15 @@ class Handler(BaseHTTPRequestHandler):
                         )
                         end = boundary if boundary >= 0 else max(0, len(text) - 64)
                         if streamed and end > sent:
-                            event({"content": text[sent:end]})
+                            event({"content": text[sent:end]}, generated_tokens=last.generation_tokens)
                             sent = end
+                        elif streamed:
+                            # Tool JSON stays private until the parser validates it.
+                            event(generated_tokens=last.generation_tokens)
                 finally:
+                    prefilled.set()
+                    if monitor:
+                        monitor.join()
                     generator.close()
                 calls = []
                 answer = text

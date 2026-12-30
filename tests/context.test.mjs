@@ -74,6 +74,18 @@ test("token budget reserves output, preserves current request and complete tool 
     );
     assert.equal(JSON.stringify(messages), copy);
     assert.ok(b.removedMessages > 0);
+    assert.ok(
+      b.messages.some((m) =>
+        m.content?.includes("Earlier conversation excerpts"),
+      ),
+    );
+    assert.equal(
+      b.inputTokens,
+      JSON.stringify({
+        messages: b.messages,
+        tools: [{ function: { name: "read_file" } }],
+      }).length,
+    );
     assert.ok(b.inputTokens + b.outputTokens + 128 <= 8192);
     assert.equal(b.outputTokens, 4096);
     assert.ok(b.messages.some((m) => m.content === "Original project goal"));
@@ -241,5 +253,44 @@ test("first-message image context is budgeted without requiring a preceding tool
     );
     assert.deepEqual(result.messages, messages);
     assert.ok(result.inputTokens >= 2048);
+  });
+});
+
+test("fitting uses available tokens beyond 40 messages and honors runtime limits", async () => {
+  await runtime(async (endpoint) => {
+    const messages = Array.from({ length: 60 }, (_, i) => ({
+      role: i % 2 ? "assistant" : "user",
+      content: "saved message " + i,
+    }));
+    const signal = new AbortController().signal;
+    const all = await fitContext(endpoint, messages, [], signal, 4096);
+    assert.equal(all.removedMessages, 0);
+    assert.deepEqual(all.messages, messages);
+    const limited = await fitContext(endpoint, messages, [], signal, 1024, {
+      contextTokens: 2048,
+    });
+    assert.ok(limited.removedMessages > 0);
+    assert.ok(limited.inputTokens + limited.outputTokens + 128 <= 2048);
+    assert.ok(limited.messages.includes(messages[58]));
+  });
+});
+
+test("a large earlier goal cannot permanently block follow-ups", async () => {
+  await runtime(async (endpoint) => {
+    const messages = [
+      { role: "user", content: "first goal " + "x".repeat(10000) },
+      { role: "assistant", content: "prior reply" },
+      { role: "user", content: "next step" },
+    ];
+    const budget = await fitContext(
+      endpoint,
+      messages,
+      [],
+      new AbortController().signal,
+      4096,
+    );
+    assert.ok(budget.messages.includes(messages[2]));
+    assert.match(JSON.stringify(budget.messages), /first goal/);
+    assert.equal(messages[0].content.length, 10011);
   });
 });

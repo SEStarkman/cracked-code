@@ -257,7 +257,7 @@ export function createServer() {
             throw new Error(
               "Stop the current response or model check before switching models",
             );
-          const m = await loadModel(b.id);
+          const m = await loadModel(b.id, b.contextMode);
           json(res, 200, { id: m.id });
           return;
         }

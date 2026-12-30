@@ -1,5 +1,6 @@
 import os from "node:os";
 import fs from "node:fs/promises";
+import { readFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 export const GiB = 1024 ** 3;
 export function supportsCodingRuntime(
@@ -58,6 +59,14 @@ export async function diskInfo(directory) {
   return { availableBytes: Number(s.bavail) * Number(s.bsize) };
 }
 export function availableMemoryGB() {
+  if (os.platform() === "linux") {
+    try {
+      const kb = readFileSync("/proc/meminfo", "utf8").match(
+        /^MemAvailable:\s+(\d+) kB/m,
+      )?.[1];
+      if (kb) return (Number(kb) * 1024) / GiB;
+    } catch {}
+  }
   if (os.platform() !== "darwin") return os.freemem() / GiB;
   try {
     const v = execFileSync("/usr/bin/vm_stat", {
@@ -68,12 +77,7 @@ export function availableMemoryGB() {
     const count = (name) =>
       Number(v.match(new RegExp("Pages " + name + ":\\s+(\\d+)"))?.[1] || 0);
     return (
-      ((count("free") +
-        count("inactive") +
-        count("speculative") +
-        count("purgeable")) *
-        page) /
-      GiB
+      ((count("free") + count("inactive") + count("speculative")) * page) / GiB
     );
   } catch {
     return os.freemem() / GiB;
