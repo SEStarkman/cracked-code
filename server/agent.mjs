@@ -17,10 +17,15 @@ import {
   suggestedPrefix,
 } from "./approvals.mjs";
 export let currentRun = null;
-export function cancelRun() {
-  currentRun?.abort.abort();
-  for (const resolve of currentRun?.approvals.values() || []) resolve(false);
-  for (const resolve of currentRun?.reviews.values() || []) resolve("expired");
+export function cancelRun(reason = "stop") {
+  const run = currentRun;
+  if (!run || run.abort.signal.aborted) return;
+  run.stopped = reason === "stop";
+  run.abort.abort();
+  for (const resolve of run.approvals.values()) resolve(false);
+  run.approvals.clear();
+  for (const resolve of run.reviews.values()) resolve("expired");
+  run.reviews.clear();
 }
 // remember: "command" allows this exact command, "prefix" its suggested
 // prefix, both only in this run's workspace.
@@ -51,7 +56,15 @@ export function resolveReview(id, status) {
   }
 }
 export async function runAgent(
-  { sessionId, prompt, modelId, mode = "agent", contextFile, resumeTaskId },
+  {
+    sessionId,
+    prompt,
+    modelId,
+    mode = "agent",
+    contextFile,
+    resumeTaskId,
+    runId = id(),
+  },
   emit,
 ) {
   if (currentRun) throw new Error("Another response is running");
@@ -71,22 +84,41 @@ export async function runAgent(
   const abort = new AbortController();
   const approvals = new Map();
   const reviews = new Map();
+  let responseMessage = null;
   const run = {
-    id: id(),
+    id: runId,
     sessionId,
+    // A reconnect replaces the panel's state in one shot. Never replay tools
+    // or use a historical approval as permission to run a command.
+    snapshot: () => ({
+      type: "snapshot",
+      session,
+      mode,
+      draft: responseMessage,
+      approval: session.events?.findLast(
+        (e) => e.type === "approval" && approvals.has(e.id),
+      ),
+      proposal: session.events?.findLast(
+        (e) => e.type === "proposal" && reviews.has(e.proposal.id),
+      )?.proposal,
+    }),
     workspace: session.workspace,
     abort,
     approvals,
     reviews,
     drafts: new Map(),
     review: (proposalId) =>
-      new Promise((resolve) => reviews.set(proposalId, resolve)),
+      abort.signal.aborted
+        ? "expired"
+        : new Promise((resolve) => reviews.set(proposalId, resolve)),
     commands: new Map(),
     approve: (approvalId, command) =>
-      new Promise((resolve) => {
-        approvals.set(approvalId, resolve);
-        run.commands.set(approvalId, command);
-      }),
+      abort.signal.aborted
+        ? false
+        : new Promise((resolve) => {
+            approvals.set(approvalId, resolve);
+            run.commands.set(approvalId, command);
+          }),
   };
   run.allowCommands =
     commandSandboxAvailable &&
@@ -99,6 +131,7 @@ export async function runAgent(
   const user = {
     id: id(),
     role: "user",
+    runId,
     content: prompt,
     createdAt: Date.now(),
     contextFile: contextFile || null,
@@ -121,7 +154,6 @@ export async function runAgent(
   session.modelId = modelId;
   persist();
   emit({ type: "user", message: user });
-  let responseMessage = null;
   const record = (event) => {
     event = { ...event, turnId: user.id, createdAt: Date.now() };
     if (
@@ -390,13 +422,18 @@ export async function runAgent(
         } catch (e) {
           output = { error: e.message };
         }
+        abort.signal.throwIfAborted();
         rememberObservation(run, call.function.name, args, output);
         progress.observe(call.function.name, args, output);
         record({
           type: "tool",
           id: call.id,
           name: call.function.name,
-          status: output?.error ? "error" : "complete",
+          status: output?.error
+            ? "error"
+            : output?.declined
+              ? "declined"
+              : "complete",
           result: output?.image ? { ...output, image: undefined } : output,
         });
         let image;
@@ -442,7 +479,7 @@ export async function runAgent(
     }
   } catch (e) {
     if (run.task) {
-      finishTask(run.task, abort.signal.aborted ? "stopped" : "interrupted");
+      finishTask(run.task, run.stopped ? "stopped" : "interrupted");
       run.notifyTask();
     }
     if (responseMessage?.content) {
@@ -451,7 +488,11 @@ export async function runAgent(
       // Hand the partial answer to the chat so it stays on screen.
       emit({ type: "message-end", message: responseMessage });
     }
-    const text = abort.signal.aborted ? "Response stopped" : e.message;
+    const text = run.stopped
+      ? "Response stopped"
+      : abort.signal.aborted
+        ? "Agent shut down. Progress saved."
+        : e.message;
     session.messages.push({
       id: id(),
       role: "error",

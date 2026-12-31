@@ -122,8 +122,21 @@
     if (typeof url !== "string" || !url.startsWith("/api/"))
       return nativeFetch(url, options);
     return new Promise((resolve, reject) => {
-      const id = ++seq;
+      // A reloaded webview must never consume packets from its previous reader.
+      const id = options.signal ? crypto.randomUUID() : ++seq;
       pending.set(id, { resolve, reject });
+      options.signal?.addEventListener(
+        "abort",
+        () => {
+          const req = pending.get(id);
+          if (!req) return;
+          pending.delete(id);
+          host.postMessage({ type: "detach", id });
+          if (req.controller) req.controller.error(options.signal.reason);
+          else reject(options.signal.reason);
+        },
+        { once: true },
+      );
       host.postMessage({
         type: "api",
         id,

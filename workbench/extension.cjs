@@ -203,8 +203,13 @@ class AgentView {
       `<head><meta http-equiv="Content-Security-Policy" content="${csp}"><script nonce="${nonce}">window.crackedcodeSection=${JSON.stringify(this.section)};window.crackedcodeNoFolder=${!vscode.workspace.workspaceFolders?.length};${bridge}</script>`,
     );
     view.webview.html = html;
+    let subscription;
     view.webview.onDidReceiveMessage(async (m) => {
       try {
+        if (m.type === "detach") {
+          if (subscription?.id === m.id) subscription?.controller.abort();
+          return;
+        }
         if (m.type === "clipboard-write") {
           try {
             if (
@@ -273,7 +278,15 @@ class AgentView {
             provider.send("model-loading", {
               id: JSON.parse(m.body || "{}").id,
             });
+          // A panel reload replaces only the stream reader, never the agent.
+          const streaming =
+            m.route === "/api/agent" || m.route === "/api/agent/attach";
+          if (streaming) {
+            subscription?.controller.abort();
+            subscription = { id: m.id, controller: new AbortController() };
+          }
           const r = await fetch(endpoint + m.route, {
+            signal: streaming ? subscription.controller.signal : undefined,
             method: m.method,
             headers: {
               "Content-Type": "application/json",
@@ -503,9 +516,11 @@ class AgentView {
       }
     });
     view.onDidDispose(() => {
-      this.view = null;
-      this.ready = false;
-      if (this.section !== "media") agent.cancelRun();
+      subscription?.controller.abort();
+      if (this.view === view) {
+        this.view = null;
+        this.ready = false;
+      }
     });
   }
   send(command, payload = {}) {
@@ -1053,7 +1068,7 @@ async function activate(ctx) {
   }
 }
 async function deactivate() {
-  agent?.cancelRun();
+  agent?.cancelRun("shutdown");
   await backend?.mediaRuntime?.stopMediaRuntime();
   await backend?.nativeMedia?.stopNativeMedia();
   models?.cancelDownloads();

@@ -52,7 +52,7 @@ import {
 import {
   api,
   post,
-  stream,
+  followAgent,
   formatBytes,
   type Message,
   type ContextMode,
@@ -346,6 +346,7 @@ function CodingWorkspace() {
     editorRef = useRef<any>(null),
     chatRef = useRef<Chat | null>(null),
     tabsRef = useRef(tabs),
+    activeRun = useRef<string | null>(null),
     busyRef = useRef(busy);
   chatRef.current = chat;
   tabsRef.current = tabs;
@@ -409,6 +410,12 @@ function CodingWorkspace() {
         const b = await refreshSessions();
         const available = await refreshModels();
         window.crackedcodeWorkbench?.post({ command: "ready-ui" });
+        if (b.run) {
+          setBusy(true);
+          setStatus("Reconnecting…");
+          void watchRun(b.run.sessionId, b.run.id);
+          return;
+        }
         if (lastSession && b.sessions.some((s: Chat) => s.id === lastSession)) {
           const restored = await api<Chat>("/sessions/" + lastSession);
           setChat(restored);
@@ -678,25 +685,59 @@ function CodingWorkspace() {
     setError("");
     setStatus("Connecting");
     setPendingApproval(null);
+    await watchRun(s.id, crypto.randomUUID(), {
+      resumeTaskId,
+      prompt: text,
+      modelId: selectedModel,
+      mode,
+      contextFile: activeFile || undefined,
+    });
+  }
+  async function watchRun(
+    sessionId: string,
+    runId: string,
+    start?: Record<string, unknown>,
+  ) {
+    activeRun.current = runId;
     try {
-      const response = await stream("/agent", {
-        sessionId: s.id,
-        resumeTaskId,
-        prompt: text,
-        modelId: selectedModel,
-        mode,
-        contextFile: activeFile || undefined,
-      });
-      const reader = response.body!.getReader(),
-        decoder = new TextDecoder();
-      let buffer = "";
       const event = (v: any) => {
+        if (v.type === "snapshot") {
+          setChat(v.session);
+          setActivities(
+            (v.session.events || []).filter(
+              (e: Activity) => e.type !== "terminal",
+            ),
+          );
+          setSelectedModel(v.session.modelId);
+          setMode(v.mode);
+          setDraft(v.draft || null);
+          setPendingApproval(v.approval || null);
+          setReview(v.proposal || null);
+          setStatus(
+            v.approval
+              ? "Approval required"
+              : v.proposal
+                ? "Review required"
+                : v.draft?.content
+                  ? "Writing"
+                  : "Working",
+          );
+        }
+        if (v.type === "approval-resolved") {
+          setPendingApproval((current) =>
+            current?.id === v.id ? null : current,
+          );
+          setStatus("Working");
+        }
         if (v.type === "user")
           setChat((c) =>
             c
               ? {
                   ...c,
-                  title: c.title === "New chat" ? text.slice(0, 52) : c.title,
+                  title:
+                    c.title === "New chat"
+                      ? v.message.content.slice(0, 52)
+                      : c.title,
                   messages: [...c.messages, v.message],
                 }
               : c,
@@ -806,31 +847,27 @@ function CodingWorkspace() {
         }
         if (v.type === "done") setStatus("");
       };
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        let n;
-        while ((n = buffer.indexOf("\n")) >= 0) {
-          const line = buffer.slice(0, n);
-          buffer = buffer.slice(n + 1);
-          if (line.startsWith("data: ")) event(JSON.parse(line.slice(6)));
-        }
-      }
+      await followAgent({ sessionId, runId }, event, start);
     } catch (e) {
       setError((e as Error).message);
-      setPrompt(text);
+      if (typeof start?.prompt === "string") setPrompt(start.prompt);
     } finally {
+      activeRun.current = null;
       setDraft(null);
       setPendingApproval(null);
       setStatus("");
       try {
-        await refreshSessions();
-        await refreshModels();
-        const latest = await api<Chat>("/sessions/" + s.id);
+        const latest = await api<Chat>("/sessions/" + sessionId);
         setChat(latest);
+        if (latest.modelId) setSelectedModel(latest.modelId);
         setActivities(
           (latest.events || []).filter((e) => e.type !== "terminal"),
+        );
+        await refreshSessions();
+        await refreshModels();
+      } catch (e) {
+        setError(
+          "Could not refresh this chat. Reopen it to see saved progress.",
         );
       } finally {
         setBusy(false);
@@ -864,7 +901,9 @@ function CodingWorkspace() {
     if (!pendingApproval) return;
     try {
       await post("/approval", { id: pendingApproval.id, accept, remember });
-      setPendingApproval(null);
+      setPendingApproval((current) =>
+        current?.id === pendingApproval.id ? null : current,
+      );
     } catch (e) {
       setError((e as Error).message);
     }
@@ -1633,7 +1672,16 @@ function CodingWorkspace() {
                     type="button"
                     className="send-button stop"
                     aria-label="Stop response"
-                    onClick={() => post("/agent/stop")}
+                    disabled={!activeRun.current}
+                    onClick={() =>
+                      activeRun.current &&
+                      post("/agent/stop", { runId: activeRun.current }).catch(
+                        () =>
+                          setError(
+                            "Could not confirm Stop. Check the active task.",
+                          ),
+                      )
+                    }
                   >
                     <Square size={13} fill="currentColor" />
                   </button>

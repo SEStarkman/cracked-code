@@ -476,6 +476,7 @@ export async function commandRun(
       "",
     ].join("\n"),
   );
+  signal.throwIfAborted();
   return new Promise((resolve) => {
     const p = spawn(
       "/usr/bin/sandbox-exec",
@@ -642,6 +643,7 @@ export async function executeTool(name, args, run, emit) {
         check.status = run.abort.signal.aborted ? "interrupted" : "declined";
         notifyTask(run);
         return {
+          declined: true,
           status:
             "User declined this check. Do not repeat without a new instruction.",
         };
@@ -760,7 +762,8 @@ export async function executeTool(name, args, run, emit) {
     }
     case "run_command": {
       const approvedBy = await approveCommand(run, emit, args.command);
-      if (!approvedBy) return { status: "User declined command" };
+      if (!approvedBy)
+        return { declined: true, status: "User declined command" };
       return {
         ...(await commandRun(root, args.command, run.abort.signal, emit)),
         approvedBy,

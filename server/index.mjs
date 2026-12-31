@@ -86,6 +86,31 @@ async function body(req, limit = 2 * 1024 * 1024) {
 }
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 export function createServer() {
+  // A run outlives its HTTP readers. Closing a reader only unsubscribes it.
+  const readers = new Set();
+  function watch(res) {
+    if (res.destroyed) return;
+    res.writeHead(200, {
+      "Content-Type": "text/event-stream",
+      "Cache-Control": "no-store",
+      Connection: "keep-alive",
+      "X-Accel-Buffering": "no",
+    });
+    res.flushHeaders();
+    readers.add(res);
+    // SSE comments keep idle HTTP clients alive without simulating model progress.
+    const heartbeat = setInterval(() => {
+      if (!res.writableNeedDrain) res.write(": keep-alive\n\n");
+    }, 15000).unref();
+    res.once("close", () => {
+      clearInterval(heartbeat);
+      readers.delete(res);
+    });
+  }
+  function publish(event) {
+    const line = "data: " + JSON.stringify(event) + "\n\n";
+    for (const reader of readers) reader.write(line);
+  }
   const server = http.createServer(async (req, res) => {
     try {
       if (!/^127\.0\.0\.1:\d+$/.test(req.headers.host || "")) {
@@ -358,35 +383,57 @@ export function createServer() {
           if (checkingModel)
             throw Error("Wait for the model tool check or cancel it first");
           if (currentRun) throw new Error("A response is already running");
-          sessionById(b.sessionId);
-          res.writeHead(200, {
-            "Content-Type": "text/event-stream",
-            "Cache-Control": "no-store",
-            Connection: "keep-alive",
-            "X-Accel-Buffering": "no",
-          });
-          res.flushHeaders();
-          const emit = (e) => {
-            if (!res.destroyed)
-              res.write("data: " + JSON.stringify(e) + "\n\n");
-          };
-          const run = runAgent(b, emit);
-          res.on("close", () => {
-            if (!res.writableEnded && currentRun?.sessionId === b.sessionId)
-              cancelRun();
-          });
-          await run;
-          res.end();
+          const session = sessionById(b.sessionId);
+          const runId = b.runId ?? crypto.randomUUID();
+          if (typeof runId !== "string" || !/^[0-9a-f-]{36}$/.test(runId))
+            throw Error("Invalid run ID");
+          if (session.messages.some((m) => m.runId === runId))
+            throw Error("This message was already submitted");
+          if (typeof b.prompt !== "string" || !b.prompt.trim())
+            throw Error("Enter a message");
+          watch(res);
+          try {
+            await runAgent({ ...b, runId }, publish);
+          } catch (error) {
+            publish({ type: "error", text: error.message });
+            publish({ type: "done" });
+          } finally {
+            for (const reader of readers) reader.end();
+            readers.clear();
+          }
+          return;
+        }
+        if (route === "/api/agent/attach" && method === "POST") {
+          const { sessionId, runId } = await body(req);
+          const session = sessionById(sessionId);
+          if (!runId || !session.messages.some((m) => m.runId === runId))
+            return json(res, 404, {
+              error:
+                "Connection lost before the agent confirmed this message. Check the chat before retrying.",
+            });
+          if (currentRun?.sessionId !== sessionId || currentRun.id !== runId) {
+            // The run finished while disconnected. The client refreshes saved history.
+            res.writeHead(200, { "Content-Type": "text/event-stream" });
+            return res.end('data: {"type":"done"}\n\n');
+          }
+          watch(res);
+          res.write("data: " + JSON.stringify(currentRun.snapshot()) + "\n\n");
           return;
         }
         if (route === "/api/agent/stop" && method === "POST") {
+          const { runId } = await body(req);
+          if (runId && currentRun?.id !== runId)
+            return json(res, 409, {
+              error: "This response is no longer running.",
+            });
           cancelRun();
           json(res, 200, {});
           return;
         }
         if (route === "/api/approval" && method === "POST") {
           const b = await body(req);
-          approveRun(b.id, b.accept, b.remember);
+          approveRun(b.id, b.accept === true, b.remember);
+          publish({ type: "approval-resolved", id: b.id });
           json(res, 200, {});
           return;
         }
@@ -485,7 +532,7 @@ if (
   const server = await startServer();
   console.log("crackedcode http://127.0.0.1:4387");
   const shutdown = async () => {
-    cancelRun();
+    cancelRun("shutdown");
     await stopMediaRuntime();
     await stopNativeMedia();
     libraryPauseAll();
