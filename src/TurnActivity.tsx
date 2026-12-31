@@ -16,9 +16,9 @@ export default function TurnActivity({
 }) {
   const tools = activities.filter((a) => a.type === "tool");
   const running = tools.some((a) => a.status === "running");
-  const failed = tools.some((a) =>
-    ["error", "interrupted"].includes(a.status || ""),
-  );
+  const incomplete = (a: Activity) =>
+    ["error", "interrupted", "declined"].includes(a.status || "");
+  const failed = tools.some(incomplete);
   const proposalButton = (p: Proposal) => (
     <button
       className="activity-item proposal-item"
@@ -59,7 +59,7 @@ export default function TurnActivity({
                 <summary>
                   {a.status === "running" ? (
                     <LoaderCircle size={12} className="spin" />
-                  ) : ["error", "interrupted"].includes(a.status || "") ? (
+                  ) : incomplete(a) ? (
                     <AlertCircle size={12} />
                   ) : (
                     <Check size={12} />
